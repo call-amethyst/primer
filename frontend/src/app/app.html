@@ -1,10 +1,21 @@
-<header
-  class="px-4 pt-1 w-full min-h-header border-b border-aero-glass-border/90 bg-linear-to-b from-aero-glass/75 via-aero-sky-100/60 to-aero-sky-200/40 text-aero-text backdrop-blur-xl backdrop-saturate-150 shadow-lg shadow-aero-sky-900/10"
->
-  <div class="max-w-content-width min-h-header mx-auto flex gap-2 items-center">
-    <span class="text-header text-4xl">PRIMER</span>
+<header class="site-header">
+  <div class="site-header__inner">
+    <a class="brand" routerLink="/home" aria-label="Primer Startseite">
+      <img src="images/prime_sharks_logo.png" alt="" class="brand__logo" />
+      <span class="brand__name">PRIMER</span>
+    </a>
+    <button
+      class="theme-toggle"
+      type="button"
+      [attr.aria-label]="isDarkMode() ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'"
+      [attr.aria-pressed]="isDarkMode()"
+      (click)="toggleTheme()"
+    >
+      <span class="theme-toggle__icon" aria-hidden="true">{{ isDarkMode() ? '☀' : '☾' }}</span>
+      <span>{{ isDarkMode() ? 'Hell' : 'Dunkel' }}</span>
+    </button>
   </div>
 </header>
-<main class="max-w-content-width px-8 pt-16 pb-4">
+<main class="page-content">
   <router-outlet />
 </main>

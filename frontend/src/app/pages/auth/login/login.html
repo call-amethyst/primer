@@ -1,6 +1,11 @@
-<app-card [title]="register() ? 'Register' : 'Login'">
+<div class="login-intro">
+  <span class="login-intro__eyebrow">Prime Sharks</span>
+  <h1>{{ register() ? 'Werde Teil des Teams' : 'Schön, dass du da bist' }}</h1>
+  <p>{{ register() ? 'Erstelle deinen Zugang.' : 'Melde dich bei deinem Team an.' }}</p>
+</div>
+<app-card [title]="register() ? 'Konto erstellen' : 'Anmelden'">
   @if (register()) {
-    <form class="flex flex-col gap-4">
+    <form class="auth-form">
       <div class="flex flex-col">
         <input type="text" placeholder="Username" [formField]="registerForm.username" />
         @if (registerForm.username().touched() && registerForm.username().invalid()) {
@@ -25,30 +30,19 @@
           <span class="input-error-text">{{ error.message }}</span>
         }
       }
-      <button
-        type="submit"
-        class="rounded-md bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:outline-none focus:ring focus:ring-blue-200"
-      >
-        Register
-      </button>
+      <button type="submit">Registrieren</button>
     </form>
   } @else {
-    <form class="flex flex-col gap-4">
+    <form class="auth-form">
       <input type="text" autocomplete="username" placeholder="Username" />
       <input type="password" placeholder="Password" />
-      <button
-        type="submit"
-        class="rounded-md bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 focus:outline-none focus:ring focus:ring-blue-200"
-      >
-        Login
-      </button>
+      <button type="submit">Anmelden</button>
     </form>
   }
-  <a
-    class="pt-2 text-aero-sky-500 hover:underline hover:cursor-pointer"
+  <a class="auth-switch"
     routerLink="/login"
     [queryParams]="!register() ? { register: true } : null"
     queryParamsHandling="replace"
-    >{{ register() ? 'To Login' : 'To Register' }}</a
+    >{{ register() ? 'Schon registriert? Anmelden' : 'Noch kein Konto? Registrieren' }}</a
   >
 </app-card>

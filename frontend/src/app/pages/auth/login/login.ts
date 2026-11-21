@@ -7,7 +7,11 @@ import { RouterLink } from '@angular/router';
 @Component({
   imports: [Card, FormField, RouterLink],
   selector: 'app-login',
+  styleUrl: './login.scss',
   templateUrl: './login.html',
+  host: {
+    class: 'login-page',
+  },
 })
 export class Login {
   register = input<boolean>(undefined, { transform: booleanAttribute });

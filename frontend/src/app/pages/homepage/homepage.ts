@@ -9,9 +9,10 @@ import { gameArcheryTarget } from '@ng-icons/game-icons';
   imports: [Card, NgIcon],
   providers: [provideIcons({ gameCalendar, gameTeamUpgrade, gameArcheryTarget })],
   selector: 'app-homepage',
+  styleUrl: './homepage.scss',
   templateUrl: './homepage.html',
   host: {
-    class: 'flex flex-col gap-10',
+    class: 'home-page',
   },
 })
 export class Homepage {}
