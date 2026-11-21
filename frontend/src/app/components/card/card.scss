@@ -1,0 +1,63 @@
+:host {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 1.4rem 1.5rem 1.5rem;
+  border: 1px solid rgb(255 255 255 / 88%);
+  border-radius: 1.5rem;
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(242 252 255 / 66%) 55%, rgb(220 246 252 / 74%));
+  box-shadow:
+    0 18px 34px rgb(27 116 147 / 12%),
+    0 3px 8px rgb(37 115 143 / 8%),
+    inset 0 2px 0 #fff;
+  backdrop-filter: blur(16px) saturate(140%);
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+:host::before {
+  position: absolute;
+  top: -4.5rem;
+  right: -3rem;
+  width: 11rem;
+  height: 11rem;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgb(255 255 255 / 56%), rgb(101 211 231 / 8%) 70%);
+  content: '';
+  pointer-events: none;
+}
+
+:host:hover {
+  box-shadow:
+    0 22px 40px rgb(27 116 147 / 16%),
+    0 4px 10px rgb(37 115 143 / 8%),
+    inset 0 2px 0 #fff;
+  transform: translateY(-3px);
+}
+
+.card__heading {
+  position: relative;
+  display: flex;
+  margin-bottom: 1.2rem;
+  align-items: center;
+  justify-content: space-between;
+  color: #155e82;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.card__sparkle {
+  color: #75c94c;
+  font-size: 1.25rem;
+  text-shadow: 0 1px 0 #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    transition: none;
+  }
+}
