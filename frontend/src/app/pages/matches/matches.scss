@@ -1,0 +1,7 @@
+.game { display: grid; gap: .25rem; padding: .65rem; border-radius: 1rem; text-align: left; }
+.game img { width: 100%; height: 3.25rem; object-fit: cover; border-radius: .65rem; }
+.game:not(.hub-quiet) small { color: white; }
+.games { max-height: 60vh; overflow-y: auto; padding: .3rem; }
+.map-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); }
+article button { padding: .3rem .8rem; min-height: 2rem; font-size: .9rem; }
+@media(max-width: 760px) { .games { max-height: 14rem; } }

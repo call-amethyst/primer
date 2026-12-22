@@ -319,3 +319,57 @@ a:focus-visible {
 :root[data-theme='dark'] .auth-switch:hover {
   color: #b6eafb;
 }
+
+:root {
+  --panel: #ffffffcf;
+  --field: #f7fdff;
+  --line: #b7e9f7;
+  --muted: #446c80;
+  --danger: #a42843;
+}
+:root[data-theme='dark'] {
+  --panel: #102f45e8;
+  --field: #163d55;
+  --line: #376886;
+  --muted: #add2e2;
+  --danger: #ffadb9;
+  .site-header { background: #102f45ee; }
+  .site-header .brand, .site-header .theme-toggle { color: #d3f3ff; text-shadow: none; }
+  .site-header .theme-toggle { background: #163d55; }
+}
+.hub-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: clamp(1rem, 2.4vw, 1.8rem);
+  border-radius: 1.5rem;
+  box-shadow: 0 12px 30px #12557816;
+  overflow-wrap: anywhere;
+}
+.hub-stack { display: grid; gap: 1rem; min-width: 0; align-content: start; }
+.hub-stack > * { min-width: 0; }
+.hub-row { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.hub-grid { display: grid; grid-template-columns: minmax(17rem, 1fr) 2fr; gap: 1.25rem; align-items: start; }
+.hub-grid > * { min-width: 0; }
+.hub-panel h1, .hub-panel h2 { font-size: 1.4rem; font-weight: 800; line-height: 1.25; }
+.hub-panel small, .hub-muted { color: var(--muted); font-size: .9rem; }
+.hub-panel label, .hub-stack label { display: grid; gap: .3rem; font-weight: 600; }
+.hub-panel .hub-check { display: flex; gap: .4rem; align-items: center; }
+.hub-panel input[type=checkbox] { width: 1.15rem; min-height: 1.15rem; padding: 0; accent-color: #12658f; }
+.hub-panel select, .hub-panel textarea {
+  width: 100%; border: 1px solid var(--line); background: var(--field);
+  border-radius: .9rem; padding: .7rem; font: inherit; color: inherit;
+}
+.hub-panel button, .auth-form button {
+  background: linear-gradient(#188bbd,#12658f);
+  box-shadow: 0 3px 8px #1255781a;
+}
+button.hub-quiet, button.hub-danger {
+  background: var(--field); color: inherit; text-shadow: none;
+  border: 1px solid var(--line); box-shadow: none;
+}
+.hub-error, button.hub-danger { color: var(--danger); }
+.hub-error:empty { display: none; }
+button:disabled { opacity: .6; cursor: wait; }
+.hub-panel summary { cursor: pointer; font-weight: 650; }
+.hub-panel article { border-top: 1px solid var(--line); padding-top: 1rem; }
+@media(max-width: 760px) { .hub-grid { grid-template-columns: 1fr; } }

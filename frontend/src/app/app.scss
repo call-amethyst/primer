@@ -142,3 +142,12 @@
     background: rgb(255 255 255 / 14%);
   }
 }
+
+.site-header__inner { flex-wrap: wrap; gap: .75rem; padding-block: .75rem; }
+nav { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+nav a { padding: .5rem .65rem; font-weight: 700; border-radius: 2rem; }
+nav .active { background: #12658f; color: white; }
+@media (max-width: 760px) {
+  nav { order: 3; width: 100%; font-size: .9rem; }
+  nav a, nav button { padding: .45rem .55rem; }
+}

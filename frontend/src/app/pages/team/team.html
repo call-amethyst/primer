@@ -1,0 +1,34 @@
+<div class="hub-grid">
+  <section class="hub-panel hub-stack">
+    <h1>Einladen</h1>
+    <fieldset class="hub-row" [disabled]="busy()">
+      <legend>Rollen</legend>
+      @for (role of roles; track role) {
+        <label class="hub-check"><input type="checkbox" [checked]="selected.includes(role)" (change)="toggle(selected, role)">{{ role }}</label>
+      }
+    </fieldset>
+    <button [disabled]="busy() || !selected.length" (click)="invite()">Einladung erstellen</button>
+    @if (invitation()) {
+      <label>Einmalcode · 48 Stunden gültig<input readonly [value]="invitation()" (click)="$any($event.target).select()"></label>
+    }
+    @if (target() === 'invite') { <p role="alert">{{ message() }}</p> }
+  </section>
+  <section class="hub-panel hub-stack">
+    <h2>Team verwalten</h2>
+    @if (target() === 'load') { <p role="alert">{{ message() }}</p> }
+    @for (member of members(); track member.id) {
+      <article class="hub-stack">
+        <strong>{{ member.name }} · {{ member.riot_name }}</strong>
+        <small>{{ member.id }}</small>
+        <fieldset class="hub-row" [disabled]="busy()">
+          @for (role of roles; track role) {
+            <label class="hub-check"><input type="checkbox" [checked]="member.roles.includes(role)" (change)="toggle(member.roles, role)">{{ role }}</label>
+          }
+          <label class="hub-check"><input type="checkbox" [(ngModel)]="member.enabled">Konto aktiv</label>
+        </fieldset>
+        @if (target() === member.id) { <p role="status">{{ message() }}</p> }
+        <button class="hub-quiet" [disabled]="busy() || !member.roles.length" (click)="save(member)">Zugriff speichern</button>
+      </article>
+    }
+  </section>
+</div>
