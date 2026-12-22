@@ -149,3 +149,47 @@ mod tests {
         assert!(validate(&["admin".to_owned(), "admin".to_owned()]).is_err());
     }
 }
+
+#[cfg(test)]
+mod database_tests {
+    use super::{Access, set_access};
+    use crate::{AppState, auth::{extractor::{AuthenticatedUser, Identity}, service::AuthService,
+        sessions::SessionRepository}, error::Error, ranking::rankings::RankingRepository, user::UserRepository};
+    use axum::{Json, extract::{Path, State}};
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn last_admin_is_preserved(pool: PgPool) -> Result<(), Error> {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled)
+            VALUES($1,'Admin','Test','fixture',ARRAY['admin'],true)")
+            .bind(id).execute(&pool).await?;
+        let state = AppState {
+            auth: AuthService::new(UserRepository::new(pool.clone()), SessionRepository::new(pool.clone())),
+            rankings: RankingRepository::new(pool.clone()),
+            pool: pool.clone(),
+        };
+        for enabled in [true, false] {
+            let actor = AuthenticatedUser(Identity { id, name:"Admin".into(), riot_name:"Test".into() });
+            let input = Access { enabled, roles:vec!["player".into()] };
+            assert!(matches!(set_access(actor, State(state.clone()), Path(id), Json(input)).await, Err(Error::Conflict)));
+        }
+        assert_eq!(super::active_roles(&pool, id).await?, vec!["admin".to_owned()]);
+        Ok(())
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn invitation_consumption_rolls_back_on_duplicate(pool: PgPool) -> Result<(), Error> {
+        let digest = vec![1_u8; 32];
+        sqlx::query("INSERT INTO invitations(token_hash,roles) VALUES($1,ARRAY['player'])")
+            .bind(&digest).execute(&pool).await?;
+        sqlx::query("INSERT INTO users(name,riot_name,password_hash) VALUES('taken','taken','fixture')")
+            .execute(&pool).await?;
+        let users = UserRepository::new(pool);
+        assert!(matches!(users.insert("test","taken","fixture",&digest).await, Err(Error::Duplicate)));
+        users.insert("test","free","fixture",&digest).await?;
+        assert!(matches!(users.insert("test","another","fixture",&digest).await, Err(Error::Forbidden)));
+        Ok(())
+    }
+}

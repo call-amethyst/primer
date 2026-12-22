@@ -154,3 +154,27 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(list)).routes(routes!(get))
         .routes(routes!(create)).routes(routes!(replace)).routes(routes!(archive))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, Map, MatchInput};
+    use chrono::Utc;
+    use uuid::Uuid;
+
+    #[test]
+    fn only_other_requires_a_label_and_participants_are_unique() {
+        let mut input = MatchInput { map:Map::Bind, kind:Kind::Other, custom_type:None,
+            opponent:"Team".into(), played_at:Utc::now(), participants:vec![] };
+        assert!(input.validate().is_err());
+        input.custom_type = Some(" ".into());
+        assert!(input.validate().is_err());
+        input.custom_type = Some("Friendly".into());
+        assert!(input.validate().is_ok());
+        input.kind = Kind::Normal;
+        assert!(input.validate().is_err());
+        input.custom_type = None;
+        assert!(input.validate().is_ok());
+        input.participants = vec![Uuid::new_v4(); 2];
+        assert!(input.validate().is_err());
+    }
+}

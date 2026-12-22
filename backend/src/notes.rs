@@ -147,3 +147,53 @@ match_resource!(shared, "comments", true, "/matches/{match_id}/comments", "/matc
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     private::router().merge(shared::router())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Content, MatchId, Page, Scope, private, shared};
+    use crate::error::Error;
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    fn body(text: &str) -> Content {
+        Content { content: text.to_owned() }
+    }
+
+    const fn page() -> Page {
+        Page { limit: 50, offset: 0 }
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn privacy_and_moderation(pool: PgPool) -> Result<(), Error> {
+        let player = Uuid::new_v4();
+        let admin = Uuid::new_v4();
+        for (id, role) in [(player, "player"), (admin, "admin")] {
+            sqlx::query("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled)
+                VALUES($1,$2,$2,'fixture',ARRAY[$2::text],true)")
+                .bind(id).bind(role).execute(&pool).await?;
+        }
+        let game = MatchId(Uuid::new_v4());
+        let other = MatchId(Uuid::new_v4());
+        for id in [game,other] {
+            sqlx::query("INSERT INTO matches(id,map,kind,opponent,played_at)
+                VALUES($1,'BIND','scrim','Visitors',now())")
+                .bind(id.0).execute(&pool).await?;
+        }
+        let author = Scope { actor:player, game };
+        let moderator = Scope { actor:admin, game };
+        let note = private::insert(&pool, author, body("personal")).await?;
+        assert!(private::read(&pool, moderator, None, page()).await?.is_empty());
+        assert!(matches!(private::remove(&pool, moderator, note.id).await, Err(Error::NotFound)));
+        assert!(matches!(private::edit(&pool, moderator, note.id, body("change")).await, Err(Error::NotFound)));
+        assert!(private::read(&pool, Scope { game:other, ..author }, Some(note.id), page()).await?.is_empty());
+        let comment = shared::insert(&pool, author, body("first")).await?;
+        shared::insert(&pool, author, body("second")).await?;
+        assert_eq!(shared::read(&pool, moderator, None, page()).await?.len(), 2);
+        assert!(matches!(shared::edit(&pool, moderator, comment.id, body("rewrite")).await, Err(Error::NotFound)));
+        assert!(matches!(shared::remove(&pool, Scope { game:other, ..moderator }, comment.id).await, Err(Error::NotFound)));
+        assert_eq!(shared::remove(&pool, moderator, comment.id).await?, axum::http::StatusCode::NO_CONTENT);
+        assert_eq!(private::read(&pool, author, None, page()).await?.len(), 1);
+        assert!(matches!(shared::insert(&pool, author, body("  ")).await, Err(Error::BadRequest)));
+        Ok(())
+    }
+}
