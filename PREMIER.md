@@ -18,7 +18,7 @@ is empty. Manual matches, scrims and comments work without an API key.
    node --env-file=.env scripts/find-premier.mjs
    ```
 
-   The lookup uses the app's display name, Prime Sharks #PRME. If the in-game
+   The lookup defaults to Prime Shark #PRME. If the in-game
    name differs, append the exact name and tag as two separate arguments
    (for example `"Team Name" TAG`). For another region, set PRIMER_PREMIER_REGION
    before running. The helper uses HenrikDev's regional team lookup. It never
