@@ -102,9 +102,8 @@ impl SessionRepository {
     }
 
     pub async fn user(&self, token: &Token) -> Result<Identity, Error> {
-        // Use a bound runtime query until the changed SQL can be prepared
-        // against PostgreSQL. Do not invent offline SQLx metadata.
-        let (id, name, riot_name) = sqlx::query_as::<_, (Uuid, String, String)>(
+        query_as!(
+            Identity,
             "SELECT users.id, users.name, users.riot_name
              FROM users
              JOIN sessions ON sessions.user_id = users.id
@@ -112,17 +111,11 @@ impl SessionRepository {
                AND sessions.expires_at > now()
                AND sessions.access_expires_at > now()
                AND sessions.revoked_at IS NULL",
+            &token.hash(),
         )
-        .bind(token.hash().to_vec())
         .fetch_optional(&self.pool)
         .await?
-        .ok_or(Error::Unauthorized)?;
-
-        Ok(Identity {
-            id,
-            name,
-            riot_name,
-        })
+        .ok_or(Error::Unauthorized)
     }
 
     pub async fn rotate(

@@ -40,9 +40,9 @@ These commands are proposed and have not been executed. Use an isolated local
 database; SQLx database tests require permission to create test databases.
 Review the generated SQLx cache and commit it after successful preparation.
 
-The new session lookup uses a bound runtime query temporarily, rather than
-fabricating offline metadata. Convert it back to a checked literal query
-against the migrated database in a follow-up commit.
+The session lookup uses `query_as!` to map the three public user fields to `Identity`.
+Verify the projected offline cache against a migrated PostgreSQL database with
+`cargo sqlx prepare --check -- --all-targets --features notes-preview`.
 
 ## New conventional resource
 
