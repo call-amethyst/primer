@@ -74,5 +74,26 @@ pub enum Rank {
     Good,
     Average,
     Bad,
+    // The existing PostgreSQL enum predates the NOT_PLAYED API spelling.
+    #[sqlx(rename = "NOTPLAYED")]
     NotPlayed,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rank;
+    use sqlx::PgPool;
+    use strum::IntoEnumIterator;
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn ranks_round_trip_through_postgres(pool: PgPool) -> Result<(), sqlx::Error> {
+        for rank in Rank::iter() {
+            let stored: Rank = sqlx::query_scalar("SELECT $1::agent_rank")
+                .bind(rank)
+                .fetch_one(&pool)
+                .await?;
+            assert_eq!(stored, rank);
+        }
+        Ok(())
+    }
 }
