@@ -27,7 +27,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             let token = extract_bearer_token(auth.to_str().map_err(|_| Error::Unauthorized)?)
                 .ok_or(Error::Unauthorized)?;
             let token = Token::from_base_64(token).ok_or(Error::Unauthorized)?;
-            state.sessions.user(&token).await.map(AuthenticatedUser)
+            state.auth.authenticate(&token).await.map(AuthenticatedUser)
         } else {
             Err(Error::Unauthorized)
         }

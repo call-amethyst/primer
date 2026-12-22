@@ -9,13 +9,12 @@ pub mod app;
 
 use sqlx::PgPool;
 use crate::{
-    auth::sessions::SessionRepository, ranking::rankings::RankingRepository, user::UserRepository,
+    auth::service::AuthService, ranking::rankings::RankingRepository,
 };
 
 #[derive(Clone)]
 pub struct AppState {
-    users: UserRepository,
-    sessions: SessionRepository,
+    auth: AuthService,
     rankings: RankingRepository,
     pool: PgPool,
 }

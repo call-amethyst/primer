@@ -9,7 +9,7 @@ use crate::{
     AppState,
     auth::{
         extractor::AuthenticatedUser, login::login, refresh::refresh, register::register,
-        sessions::SessionRepository,
+        service::AuthService, sessions::SessionRepository,
     },
     openapi::ApiDoc,
     ranking::{self, rankings::RankingRepository},
@@ -20,8 +20,10 @@ use crate::{
 #[must_use]
 pub fn build_app(pool: PgPool) -> Router {
     let app_state = AppState {
-        users: UserRepository::new(pool.clone()),
-        sessions: SessionRepository::new(pool.clone()),
+        auth: AuthService::new(
+            UserRepository::new(pool.clone()),
+            SessionRepository::new(pool.clone()),
+        ),
         rankings: RankingRepository::new(pool.clone()),
         pool,
     };

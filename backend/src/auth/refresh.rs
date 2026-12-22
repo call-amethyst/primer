@@ -1,14 +1,9 @@
 use axum::{Json, extract::State, response::IntoResponse};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{postgres::types::PgInterval, query_as};
 use uuid::Uuid;
 
-use crate::{
-    AppState,
-    auth::sessions::{Session, Token, TokenPair},
-    error::Error,
-};
+use crate::{AppState, error::Error};
 use utoipa::ToSchema;
 
 #[derive(Deserialize, ToSchema)]
@@ -74,39 +69,9 @@ pub(crate) async fn refresh(
     State(app_state): State<AppState>,
     Json(request): Json<RefreshRequest>,
 ) -> Result<impl IntoResponse, Error> {
-    let tokens = TokenPair::random();
-    let session = query_as!(
-        Session,
-        "UPDATE sessions
-        SET
-            access_token_hash = $3,
-            refresh_token_hash = $4,
-            refreshed_at = now(),
-            access_expires_at = now() + $5
-        WHERE
-            user_id = $2
-            AND refresh_token_hash = $1
-            AND expires_at > now()
-            AND revoked_at IS NULL
-        RETURNING
-            id,
-            created_at,
-            refreshed_at,
-            expires_at,
-            access_expires_at,
-            access_token_hash,
-            refresh_token_hash",
-        &Token::from_base_64(&request.refresh_token)
-            .ok_or(Error::Unauthorized)?
-            .hash(),
-        &request.user_id,
-        &tokens.access.hash(),
-        &tokens.refresh.hash(),
-        PgInterval::try_from(Duration::hours(1)).map_err(|_| Error::Internal)?,
-    )
-    .fetch_optional(&app_state.pool)
-    .await?
-    .ok_or(Error::Unauthorized)?;
+    let issued = app_state.auth.refresh(request.user_id, &request.refresh_token).await?;
+    let session = issued.session;
+    let tokens = issued.tokens;
 
     // Prepare response
     let response = RefreshResponse {

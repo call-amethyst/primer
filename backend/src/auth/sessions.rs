@@ -121,6 +121,45 @@ impl SessionRepository {
         Ok(Identity { id, name, riot_name })
     }
 
+    pub async fn rotate(
+        &self,
+        user_id: &Uuid,
+        refresh: &Token,
+        tokens: &TokenPair,
+        access_validity: Duration,
+    ) -> Result<Session, Error> {
+        query_as!(
+            Session,
+        "UPDATE sessions
+        SET
+            access_token_hash = $3,
+            refresh_token_hash = $4,
+            refreshed_at = now(),
+            access_expires_at = now() + $5
+        WHERE
+            user_id = $2
+            AND refresh_token_hash = $1
+            AND expires_at > now()
+            AND revoked_at IS NULL
+        RETURNING
+            id,
+            created_at,
+            refreshed_at,
+            expires_at,
+            access_expires_at,
+            access_token_hash,
+            refresh_token_hash",
+            &refresh.hash(),
+            user_id,
+            &tokens.access.hash(),
+            &tokens.refresh.hash(),
+            PgInterval::try_from(access_validity).map_err(|_| Error::Internal)?,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::Unauthorized)
+    }
+
     pub async fn sessions(&self, user: &User) -> Result<Vec<Session>, Error> {
         let sessions = query_as!(
             Session,
