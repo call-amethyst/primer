@@ -72,7 +72,7 @@ i {
 .options [aria-pressed=true] i::before { content: '✓'; }
 .reset { min-height: 2rem; padding: .35rem .7rem; font-size: .85rem; }
 .notice:empty { display: none; }
-.group { display: grid; grid-template-columns: 10rem 1fr; gap: .5rem; align-items: baseline; }
+.group { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: .5rem; align-items: baseline; }
 .person { background: var(--field); border: 1px solid var(--line); padding: .25rem .7rem; border-radius: 1rem; }
 .group > div { min-width: 0; gap: .35rem; }
 @media (max-width: 760px) {

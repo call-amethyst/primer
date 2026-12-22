@@ -151,3 +151,7 @@ nav .active { background: #12658f; color: white; }
   nav { order: 3; width: 100%; font-size: .9rem; }
   nav a, nav button { padding: .45rem .55rem; }
 }
+@media (max-width: 480px) {
+  nav { gap: .15rem; justify-content: space-between; font-size: clamp(.72rem, 3.4vw, .9rem); }
+  nav a, nav button { padding-inline: .28rem; }
+}
