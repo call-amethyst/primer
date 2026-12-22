@@ -1,6 +1,7 @@
 //! Single-team Premier imports. Only the adapter knows the upstream wire format.
 mod henrik;
 mod repository;
+mod schedule;
 
 use std::{collections::HashSet, time::Duration};
 
