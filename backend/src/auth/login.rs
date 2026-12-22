@@ -1,10 +1,9 @@
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{Json, extract::State, response::IntoResponse};
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{AppState, auth::sessions::TokenPair, error::Error};
+use crate::{AppState, error::Error};
 use utoipa::ToSchema;
 
 #[derive(Deserialize, ToSchema)]
@@ -73,33 +72,17 @@ pub(crate) async fn login(
     State(app_state): State<AppState>,
     Json(request): Json<LoginRequest>,
 ) -> Result<impl IntoResponse, Error> {
-    let user = app_state
-        .users
-        .with_riot_name(&request.riot_name)
-        .await
-        .map_err(|err| {
-            if matches!(err, Error::NotFound) {
-                Error::Unauthorized
-            } else {
-                err
-            }
-        })?;
-    let parsed_hash = PasswordHash::new(&user.password_hash).map_err(|_| Error::Internal)?;
-    Argon2::default()
-        .verify_password(request.password.as_bytes(), &parsed_hash)
-        .map_err(|_| Error::Unauthorized)?;
-
-    // Password verified
-    let tokens = TokenPair::random();
-    let session = app_state
-        .sessions
-        .create(&user, Duration::days(30), Duration::hours(1), &tokens)
+    let issued = app_state
+        .auth
+        .login(&request.riot_name, request.password)
         .await?;
+    let session = issued.session;
+    let tokens = issued.tokens;
 
     // Prepare response
     let response = LoginResponse {
         session_id: session.id,
-        user_id: user.id,
+        user_id: issued.user_id,
 
         created_at: session.created_at,
         refreshed_at: session.refreshed_at,

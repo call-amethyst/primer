@@ -1,4 +1,3 @@
-use argon2::{Argon2, PasswordHasher};
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 use serde::Deserialize;
 use utoipa::ToSchema;
@@ -44,15 +43,9 @@ pub(crate) async fn register(
     State(app_state): State<AppState>,
     Json(request): Json<RegisterRequest>,
 ) -> Result<impl IntoResponse, Error> {
-    let argon2 = Argon2::default();
-    let password_hash = argon2
-        .hash_password(request.password.as_bytes())
-        .map_err(|_| Error::BadRequest)?
-        .to_string();
-
     app_state
-        .users
-        .insert(&request.name, &request.riot_name, &password_hash)
+        .auth
+        .register(&request.name, &request.riot_name, request.password)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
