@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO matches (id, map, kind, opponent, played_at)\n                 VALUES ($1, 'BIND', 'scrim', 'Visitors', now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "50fd6da17806007115ef19da8f6309382fa9c6a0bd16354ec98f2e4b49e10b99"
+}

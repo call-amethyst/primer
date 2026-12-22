@@ -82,11 +82,13 @@ impl SessionRepository {
         tokens: &TokenPair,
     ) -> Result<Session, Error> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE")
-            .bind(user.id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Unauthorized)?;
+        sqlx::query!(
+            "SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE",
+            user.id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Unauthorized)?;
         let session = query_as!(
             Session,
             "INSERT INTO sessions 
@@ -133,11 +135,13 @@ impl SessionRepository {
         access_validity: Duration,
     ) -> Result<Session, Error> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE")
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Unauthorized)?;
+        sqlx::query!(
+            "SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE",
+            user_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Unauthorized)?;
         let session = query_as!(
             Session,
             "UPDATE sessions
@@ -171,22 +175,6 @@ impl SessionRepository {
         tx.commit().await?;
         Ok(session)
     }
-
-    pub async fn sessions(&self, user: &User) -> Result<Vec<Session>, Error> {
-        let sessions = query_as!(
-            Session,
-            "SELECT id, created_at, refreshed_at, 
-                    expires_at, access_expires_at, 
-                    access_token_hash, refresh_token_hash
-            FROM sessions
-            WHERE user_id=$1
-            ",
-            user.id
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(sessions)
-    }
 }
 
 #[cfg(test)]
@@ -199,33 +187,35 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn access_expiry_is_independent_of_session_expiry(pool: PgPool) -> Result<(), Error> {
         let user_id = Uuid::new_v4();
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO users (id, name, riot_name, password_hash) VALUES ($1, $2, $3, $4)",
+            user_id,
+            "Test",
+            user_id.to_string(),
+            "unused test fixture",
         )
-        .bind(user_id)
-        .bind("Test")
-        .bind(user_id.to_string())
-        .bind("unused test fixture")
         .execute(&pool)
         .await?;
 
         let tokens = TokenPair::random();
-        let id: Uuid = sqlx::query_scalar(
-            "INSERT INTO sessions (user_id, expires_at, access_expires_at, access_token_hash, refresh_token_hash)
-             VALUES ($1, now() + interval '1 day', now() + interval '1 hour', $2, $3) RETURNING id",
+        let id: Uuid = sqlx::query_scalar!(
+            "INSERT INTO sessions
+                 (user_id, expires_at, access_expires_at, access_token_hash, refresh_token_hash)
+             VALUES ($1, now() + interval '1 day', now() + interval '1 hour', $2, $3)
+             RETURNING id",
+            user_id,
+            &tokens.access.hash(),
+            &tokens.refresh.hash(),
         )
-        .bind(user_id)
-        .bind(tokens.access.hash().to_vec())
-        .bind(tokens.refresh.hash().to_vec())
         .fetch_one(&pool)
         .await?;
 
         let repo = SessionRepository::new(pool.clone());
         assert_eq!(repo.user(&tokens.access).await?.id, user_id);
-        sqlx::query(
+        sqlx::query!(
             "UPDATE sessions SET access_expires_at = now() - interval '1 second' WHERE id = $1",
+            id,
         )
-        .bind(id)
         .execute(&pool)
         .await?;
         assert!(matches!(

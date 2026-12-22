@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users(name,riot_name,password_hash) VALUES('taken','taken','fixture')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0bb43743279d3e73b4c2490e909684a34b05a68a948112a7eed5249dad1be8e9"
+}

@@ -15,11 +15,13 @@ base64 = "0.23.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 color-eyre = "0.6.5"
 rand = "0.10.3"
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1"
 sha2 = "0.11.1"
 sqlx = { version = "0.9.0", features = ["runtime-tokio", "tls-native-tls", "postgres", "uuid", "chrono", "sqlx-toml"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "time"] }
 uuid = { version = "1.29.1", features = ["v4", "serde"] }
 utoipa = { version = "6", features = ["chrono", "uuid"] }
 utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }

@@ -34,7 +34,7 @@ impl Content {
     }
 }
 
-#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Serialize, ToSchema)]
 struct Comment {
     id: Uuid,
     match_id: Uuid,
@@ -54,18 +54,20 @@ async fn list_comments(
     Query(page): Query<Page>,
 ) -> Result<Json<Vec<Comment>>, Error> {
     page.validate()?;
-    sqlx::query("SELECT id FROM matches WHERE id = $1")
-        .bind(game.0)
+    sqlx::query!("SELECT id FROM matches WHERE id = $1", game.0)
         .fetch_optional(&state.pool)
         .await?
         .ok_or(Error::NotFound)?;
 
-    let comments = sqlx::query_as(
-        "SELECT * FROM comments WHERE match_id = $1 ORDER BY created_at, id LIMIT $2 OFFSET $3",
+    let comments = sqlx::query_as!(
+        Comment,
+        "SELECT id, match_id, user_id, content, created_at, updated_at
+         FROM comments WHERE match_id = $1
+         ORDER BY created_at, id LIMIT $2 OFFSET $3",
+        game.0,
+        page.limit,
+        page.offset,
     )
-    .bind(game.0)
-    .bind(page.limit)
-    .bind(page.offset)
     .fetch_all(&state.pool)
     .await?;
     Ok(Json(comments))
@@ -79,13 +81,17 @@ async fn get_comment(
     State(state): State<AppState>,
     Path((game, id)): Path<(MatchId, Uuid)>,
 ) -> Result<Json<Comment>, Error> {
-    sqlx::query_as("SELECT * FROM comments WHERE match_id = $1 AND id = $2")
-        .bind(game.0)
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?
-        .map(Json)
-        .ok_or(Error::NotFound)
+    sqlx::query_as!(
+        Comment,
+        "SELECT id, match_id, user_id, content, created_at, updated_at
+         FROM comments WHERE match_id = $1 AND id = $2",
+        game.0,
+        id,
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .map(Json)
+    .ok_or(Error::NotFound)
 }
 
 #[utoipa::path(post, path = "/matches/{match_id}/comments", request_body = Content,
@@ -98,13 +104,15 @@ async fn create_comment(
     Json(input): Json<Content>,
 ) -> Result<(StatusCode, Json<Comment>), Error> {
     input.validate()?;
-    let comment = sqlx::query_as(
+    let comment = sqlx::query_as!(
+        Comment,
         "INSERT INTO comments (match_id, user_id, content)
-         SELECT id, $2, $3 FROM matches WHERE id = $1 AND NOT archived RETURNING *",
+         SELECT id, $2, $3 FROM matches WHERE id = $1 AND NOT archived
+         RETURNING id, match_id, user_id, content, created_at, updated_at",
+        game.0,
+        user.id,
+        input.content,
     )
-    .bind(game.0)
-    .bind(user.id)
-    .bind(input.content)
     .fetch_optional(&state.pool)
     .await?
     .ok_or(Error::NotFound)?;
@@ -121,15 +129,17 @@ async fn edit_comment(
     Json(input): Json<Content>,
 ) -> Result<Json<Comment>, Error> {
     input.validate()?;
-    sqlx::query_as(
+    sqlx::query_as!(
+        Comment,
         "UPDATE comments SET content = $4, updated_at = now()
          WHERE match_id = $1 AND id = $2 AND user_id = $3
-           AND EXISTS (SELECT FROM matches WHERE id = $1 AND NOT archived) RETURNING *",
+           AND EXISTS (SELECT FROM matches WHERE id = $1 AND NOT archived)
+         RETURNING id, match_id, user_id, content, created_at, updated_at",
+        game.0,
+        id,
+        user.id,
+        input.content,
     )
-    .bind(game.0)
-    .bind(id)
-    .bind(user.id)
-    .bind(input.content)
     .fetch_optional(&state.pool)
     .await?
     .map(Json)
@@ -145,14 +155,14 @@ async fn delete_comment(
     Path((game, id)): Path<(MatchId, Uuid)>,
 ) -> Result<StatusCode, Error> {
     let roles = active_roles(&state.pool, user.id).await?;
-    sqlx::query(
+    sqlx::query!(
         "DELETE FROM comments WHERE match_id = $1 AND id = $2 AND (user_id = $3 OR $4)
          RETURNING id",
+        game.0,
+        id,
+        user.id,
+        allows(&roles, Permission::Moderate),
     )
-    .bind(game.0)
-    .bind(id)
-    .bind(user.id)
-    .bind(allows(&roles, Permission::Moderate))
     .fetch_optional(&state.pool)
     .await?
     .ok_or(Error::NotFound)?;
@@ -198,23 +208,23 @@ mod tests {
             (teammate, "substitute"),
             (admin, "admin"),
         ] {
-            sqlx::query(
+            sqlx::query!(
                 "INSERT INTO users (id, name, riot_name, password_hash, roles, enabled)
-                 VALUES ($1, $2, $2, 'fixture', ARRAY[$2::text], true)",
+                 VALUES ($1, $2::text, $2::text, 'fixture', ARRAY[$2::text], true)",
+                id,
+                role,
             )
-            .bind(id)
-            .bind(role)
             .execute(&pool)
             .await?;
         }
         let game = MatchId(Uuid::new_v4());
         let other = MatchId(Uuid::new_v4());
         for id in [game, other] {
-            sqlx::query(
+            sqlx::query!(
                 "INSERT INTO matches (id, map, kind, opponent, played_at)
                  VALUES ($1, 'BIND', 'scrim', 'Visitors', now())",
+                id.0,
             )
-            .bind(id.0)
             .execute(&pool)
             .await?;
         }

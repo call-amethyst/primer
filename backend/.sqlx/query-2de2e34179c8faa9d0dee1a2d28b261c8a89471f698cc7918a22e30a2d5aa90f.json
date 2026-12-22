@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO premier_scores\n             (match_id,slot,ours,user_id,agent,kills,deaths,assists,score,damage)\n             VALUES ($1,$2,$3,(SELECT l.user_id FROM premier_links l JOIN users u ON u.id=l.user_id\n                     WHERE $3 AND u.enabled AND l.puuid=$4),$5,$6,$7,$8,$9,$10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Bool",
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2de2e34179c8faa9d0dee1a2d28b261c8a89471f698cc7918a22e30a2d5aa90f"
+}

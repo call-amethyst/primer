@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM premier_scores s JOIN matches m ON m.id=s.match_id\n             WHERE m.archived AND m.kind='playoff' AND m.riot_match_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f5375e3285ce0fa3f852d5ff5b5bb005dfbc61cc65524a55301bc19fa986c4f3"
+}

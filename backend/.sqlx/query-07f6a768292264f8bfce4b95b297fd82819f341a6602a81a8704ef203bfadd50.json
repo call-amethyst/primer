@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ours,user_id,agent,kills,deaths,assists,score,damage\n             FROM premier_scores WHERE match_id=$1 ORDER BY ours DESC,score DESC,slot",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ours",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "ours"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kills",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "kills"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "deaths",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "deaths"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "assists",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "assists"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "score",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "score"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "damage",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "premier_scores",
+            "name": "damage"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "07f6a768292264f8bfce4b95b297fd82819f341a6602a81a8704ef203bfadd50"
+}

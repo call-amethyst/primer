@@ -4,10 +4,22 @@ use strum::EnumIter;
 use utoipa::ToSchema;
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, EnumIter, Type,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    ToSchema,
+    EnumIter,
+    Type,
+    strum::EnumString,
 )]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 #[sqlx(type_name = "game_map", rename_all = "SCREAMING_SNAKE_CASE")]
+#[strum(ascii_case_insensitive)]
 pub enum Map {
     Bind,
     Haven,
@@ -74,5 +86,25 @@ pub enum Rank {
     Good,
     Average,
     Bad,
+    // The existing PostgreSQL enum predates the NOT_PLAYED API spelling.
+    #[sqlx(rename = "NOTPLAYED")]
     NotPlayed,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rank;
+    use sqlx::PgPool;
+    use strum::IntoEnumIterator;
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn ranks_round_trip_through_postgres(pool: PgPool) -> Result<(), sqlx::Error> {
+        for rank in Rank::iter() {
+            let stored: Rank = sqlx::query_scalar!(r#"SELECT $1::agent_rank AS "rank!""#, rank)
+                .fetch_one(&pool)
+                .await?;
+            assert_eq!(stored, rank);
+        }
+        Ok(())
+    }
 }

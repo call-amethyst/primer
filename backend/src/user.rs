@@ -1,7 +1,7 @@
 use sqlx::{PgPool, query, query_as};
 use uuid::Uuid;
 
-use crate::error::Error;
+use crate::{access::Role, error::Error};
 
 pub struct User {
     pub id: Uuid,
@@ -22,11 +22,13 @@ impl UserRepository {
     }
 
     pub async fn check_invitation(&self, digest: &[u8]) -> Result<(), Error> {
-        sqlx::query("SELECT 1 FROM invitations WHERE token_hash=$1 AND expires_at>now()")
-            .bind(digest)
-            .fetch_optional(&self.pool)
-            .await?
-            .ok_or(Error::Forbidden)?;
+        sqlx::query!(
+            "SELECT token_hash FROM invitations WHERE token_hash=$1 AND expires_at>now()",
+            digest,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        .ok_or(Error::Forbidden)?;
         Ok(())
     }
 
@@ -38,36 +40,28 @@ impl UserRepository {
         digest: &[u8],
     ) -> Result<(), Error> {
         let mut tx = self.pool.begin().await?;
-        let roles: Vec<String> = sqlx::query_scalar(
-            "DELETE FROM invitations WHERE token_hash=$1 AND expires_at>now() RETURNING roles::text[]")
-            .bind(digest).fetch_optional(&mut *tx).await?.ok_or(Error::Forbidden)?;
+        let roles: Vec<Role> = sqlx::query_scalar!(
+            r#"DELETE FROM invitations WHERE token_hash = $1 AND expires_at > now()
+               RETURNING roles::text[] AS "roles!: Vec<Role>""#,
+            digest,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Forbidden)?;
         query!(
-            "INSERT INTO users (name, riot_name, password_hash) VALUES ($1, $2, $3)",
+            "INSERT INTO users (name, riot_name, password_hash, enabled, roles)
+             VALUES ($1, $2, $3, true, $4::text[])",
             name,
             riot_name,
-            password_hash
+            password_hash,
+            &Role::labels(&roles),
         )
         .execute(&mut *tx)
         .await?;
-        sqlx::query("UPDATE users SET enabled=true, roles=$2::text[] WHERE riot_name=$1")
-            .bind(riot_name)
-            .bind(roles)
-            .execute(&mut *tx)
-            .await?;
         tx.commit().await?;
         Ok(())
     }
 
-    pub async fn with_id(&self, id: &Uuid) -> Result<User, Error> {
-        let user = query_as!(
-            User,
-            "SELECT id, name, riot_name, password_hash FROM users WHERE id=$1",
-            id
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-        user.ok_or(Error::NotFound)
-    }
     pub async fn with_riot_name(&self, riot_name: &str) -> Result<User, Error> {
         let user = query_as!(
             User,

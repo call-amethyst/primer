@@ -223,32 +223,6 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rejects_owner_as_writable() {
-        let model = syn::parse_quote! {
-            #[crud(table = "notes", insert = "user_id", patch = "content")]
-            struct Note { id: Uuid, user_id: Uuid, content: String }
-        };
-        assert!(expand(&model).is_err());
-    }
-
-    #[test]
-    fn generates_scoped_sql() {
-        let model = syn::parse_quote! {
-            #[crud(table = "notes", insert = "content", patch = "content")]
-            struct Note { id: Uuid, user_id: Uuid, content: String }
-        };
-        let expanded = expand(&model).expect("valid CRUD definition").to_string();
-        assert!(expanded.contains("WHERE user_id = $1 AND id = $2"));
-        assert!(expanded.contains("UPDATE notes SET content = $3"));
-        assert!(expanded.contains("VALUES ($1, $2)"));
-    }
-}
-
 /// Generate CRUD for a two-column model scoped by (user_id, scope, key).
 /// The caller supplies the SQL identifiers and Rust types. Bulk mutations and
 /// PostgreSQL-specific upsert semantics remain in the feature repository.
@@ -343,4 +317,30 @@ pub fn scoped_pair(input: TokenStream) -> TokenStream {
         }
     }
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_owner_as_writable() {
+        let model = syn::parse_quote! {
+            #[crud(table = "notes", insert = "user_id", patch = "content")]
+            struct Note { id: Uuid, user_id: Uuid, content: String }
+        };
+        assert!(expand(&model).is_err());
+    }
+
+    #[test]
+    fn generates_scoped_sql() {
+        let model = syn::parse_quote! {
+            #[crud(table = "notes", insert = "content", patch = "content")]
+            struct Note { id: Uuid, user_id: Uuid, content: String }
+        };
+        let expanded = expand(&model).expect("valid CRUD definition").to_string();
+        assert!(expanded.contains("WHERE user_id = $1 AND id = $2"));
+        assert!(expanded.contains("UPDATE notes SET content = $3"));
+        assert!(expanded.contains("VALUES ($1, $2)"));
+    }
 }
