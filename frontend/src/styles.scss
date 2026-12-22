@@ -1,3 +1,321 @@
-/* You can add global styles to this file, and also import other style files */
-
 @import 'tailwindcss';
+
+@theme {
+  --spacing-header: 5rem;
+  --spacing-content-width: 1200px;
+  --color-aero-sky-100: #eafaff;
+  --color-aero-sky-200: #c9f0ff;
+  --color-aero-sky-300: #92def7;
+  --color-aero-sky-400: #56c5e9;
+  --color-aero-sky-600: #188bbd;
+  --color-aero-sky-700: #12658f;
+  --color-aero-glass: #ffffff;
+  --color-aero-glass-border: #b7e9f7;
+  --color-aero-text: #16465e;
+  --color-aero-text-muted: #547b8c;
+  --color-aero-leaf-500: #69b94d;
+}
+
+:root {
+  color-scheme: light;
+  font-family:
+    'Segoe UI',
+    'Trebuchet MS',
+    system-ui,
+    sans-serif;
+  color: #16465e;
+  background: #8bdcf5;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  position: relative;
+  isolation: isolate;
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse at 82% 7%, rgb(255 255 255 / 92%) 0 2%, transparent 14%),
+    radial-gradient(ellipse at 84% 9%, rgb(255 255 255 / 32%) 0 14%, transparent 35%),
+    linear-gradient(180deg, #72d0f0 0%, #a9e9f7 42%, #d7f6fb 100%);
+}
+
+body::before,
+body::after {
+  position: fixed;
+  z-index: -1;
+  right: -8vw;
+  bottom: -21rem;
+  left: -8vw;
+  height: 34rem;
+  border-radius: 50% 50% 0 0 / 18% 18% 0 0;
+  content: '';
+  pointer-events: none;
+}
+
+body::before {
+  bottom: -23rem;
+  background: linear-gradient(180deg, rgb(95 197 220 / 18%), rgb(47 167 196 / 30%));
+  transform: rotate(-3deg);
+}
+
+body::after {
+  right: -13vw;
+  bottom: -26rem;
+  left: 18vw;
+  background: linear-gradient(180deg, rgb(196 238 206 / 66%), rgb(105 192 147 / 30%));
+  transform: rotate(4deg);
+}
+
+button,
+a,
+input {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgb(89 166 193 / 36%);
+  border-radius: 0.9rem;
+  outline: none;
+  background: linear-gradient(180deg, #fff 0%, #f2fbff 100%);
+  box-shadow: inset 0 2px 3px rgb(34 111 145 / 8%), 0 1px 0 #fff;
+  color: #16465e;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+input::placeholder {
+  color: #7695a2;
+}
+
+input:focus {
+  border-color: #3eb4d8;
+  box-shadow: 0 0 0 4px rgb(62 180 216 / 18%), inset 0 2px 3px rgb(34 111 145 / 6%);
+}
+
+button,
+.button {
+  min-height: 2.8rem;
+  padding: 0.7rem 1.25rem;
+  border: 1px solid rgb(255 255 255 / 70%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #8bd95c 0%, #55b842 52%, #399c47 100%);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 58%),
+    0 5px 12px rgb(51 139 71 / 22%);
+  color: #fff;
+  font-weight: 750;
+  text-shadow: 0 1px 2px rgb(25 91 45 / 30%);
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    filter 160ms ease,
+    box-shadow 160ms ease;
+}
+
+button:hover,
+.button:hover {
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 2px 0 rgb(255 255 255 / 65%),
+    0 7px 16px rgb(51 139 71 / 28%);
+  transform: translateY(-1px);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgb(25 143 193 / 55%);
+  outline-offset: 3px;
+}
+
+.input-error-text {
+  margin-top: 0.3rem;
+  color: #b63c47;
+  font-size: 0.875rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  color: #d7edf5;
+  background: #071b2b;
+}
+
+:root[data-theme='dark'] body {
+  background:
+    radial-gradient(ellipse at 82% 7%, rgb(91 177 210 / 16%) 0 2%, transparent 14%),
+    radial-gradient(ellipse at 84% 9%, rgb(74 153 193 / 12%) 0 14%, transparent 35%),
+    linear-gradient(180deg, #102d45 0%, #0c253a 43%, #071b2b 100%);
+}
+
+:root[data-theme='dark'] body::before {
+  background: linear-gradient(180deg, rgb(50 133 165 / 16%), rgb(19 82 110 / 26%));
+}
+
+:root[data-theme='dark'] body::after {
+  background: linear-gradient(180deg, rgb(77 145 121 / 19%), rgb(26 83 73 / 20%));
+}
+
+:root[data-theme='dark'] input {
+  border-color: rgb(122 188 211 / 28%);
+  background: linear-gradient(180deg, #18364b 0%, #112c40 100%);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 18%), 0 1px 0 rgb(255 255 255 / 5%);
+  color: #e2f4fa;
+}
+
+:root[data-theme='dark'] input::placeholder {
+  color: #91aebc;
+}
+
+:root[data-theme='dark'] input:focus {
+  border-color: #57b9d8;
+  box-shadow: 0 0 0 4px rgb(62 180 216 / 20%), inset 0 2px 3px rgb(0 0 0 / 12%);
+}
+
+:root[data-theme='dark'] button:focus-visible,
+:root[data-theme='dark'] a:focus-visible {
+  outline-color: rgb(95 205 238 / 70%);
+}
+
+:root[data-theme='dark'] app-card {
+  border-color: rgb(151 208 229 / 20%);
+  background: linear-gradient(145deg, rgb(24 55 76 / 94%), rgb(17 43 62 / 91%) 55%, rgb(15 41 59 / 94%));
+  box-shadow:
+    0 18px 34px rgb(0 0 0 / 20%),
+    0 3px 8px rgb(0 0 0 / 14%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+}
+
+:root[data-theme='dark'] app-card::before {
+  border-color: rgb(183 229 244 / 10%);
+  background: radial-gradient(circle at 35% 35%, rgb(133 212 235 / 13%), rgb(40 145 176 / 4%) 70%);
+}
+
+:root[data-theme='dark'] app-card:hover {
+  box-shadow:
+    0 22px 40px rgb(0 0 0 / 26%),
+    0 4px 10px rgb(0 0 0 / 16%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
+}
+
+:root[data-theme='dark'] .card__heading {
+  color: #b6eafb;
+}
+
+:root[data-theme='dark'] .card__sparkle {
+  color: #a1df78;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 12%);
+}
+
+:root[data-theme='dark'] .hero {
+  border-color: rgb(151 208 229 / 20%);
+  background:
+    radial-gradient(ellipse at 10% 12%, rgb(114 193 218 / 13%), transparent 29%),
+    linear-gradient(120deg, rgb(23 53 73 / 94%), rgb(17 45 65 / 90%) 53%, rgb(15 42 59 / 91%));
+  box-shadow:
+    0 20px 46px rgb(0 0 0 / 20%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+}
+
+:root[data-theme='dark'] .hero__orb--one {
+  border-color: rgb(182 230 244 / 30%);
+  background: radial-gradient(circle at 34% 26%, #acd9e8 0%, #347b99 40%, rgb(26 82 107 / 90%) 100%);
+  box-shadow:
+    0 16px 30px rgb(0 0 0 / 24%),
+    inset 0 2px 4px rgb(255 255 255 / 30%);
+}
+
+:root[data-theme='dark'] .hero__orb--two {
+  border-color: rgb(182 230 244 / 28%);
+  background: radial-gradient(circle at 34% 28%, #b4e1ee 0%, #3987a4 80%);
+}
+
+:root[data-theme='dark'] .hero__eyebrow {
+  border-color: rgb(180 226 240 / 18%);
+  background: rgb(255 255 255 / 7%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
+  color: #abd8e8;
+}
+
+:root[data-theme='dark'] .hero h1,
+:root[data-theme='dark'] .login-intro h1 {
+  background-image: linear-gradient(180deg, #a9eaff 0%, #6bbada 100%);
+}
+
+:root[data-theme='dark'] .hero__tag {
+  color: #82c9df;
+}
+
+:root[data-theme='dark'] .hero__description,
+:root[data-theme='dark'] .feature-card p,
+:root[data-theme='dark'] .login-intro p {
+  color: #a6c2ce;
+}
+
+:root[data-theme='dark'] .feature-card__icon {
+  border-color: rgb(184 228 240 / 20%);
+  box-shadow:
+    0 8px 18px rgb(0 0 0 / 18%),
+    inset 0 1px 0 rgb(255 255 255 / 16%);
+}
+
+:root[data-theme='dark'] .feature-card__icon--blue {
+  background: linear-gradient(145deg, #245673, #1d435c);
+  color: #9bdcf2;
+}
+
+:root[data-theme='dark'] .feature-card__icon--green {
+  background: linear-gradient(145deg, #345b43, #294a3a);
+  color: #b4e88a;
+}
+
+:root[data-theme='dark'] .feature-card__icon--aqua {
+  background: linear-gradient(145deg, #235b5d, #1c484f);
+  color: #8be0d6;
+}
+
+:root[data-theme='dark'] .feature-card__hint {
+  border-color: rgb(151 208 229 / 17%);
+  color: #9bc9d9;
+}
+
+:root[data-theme='dark'] .feature-card__hint span {
+  color: #a1df78;
+}
+
+:root[data-theme='dark'] .login-intro__eyebrow {
+  color: #8dcde1;
+}
+
+:root[data-theme='dark'] .auth-switch {
+  color: #83cde4;
+}
+
+:root[data-theme='dark'] .auth-switch:hover {
+  color: #b6eafb;
+}

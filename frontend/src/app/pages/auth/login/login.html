@@ -1,0 +1,48 @@
+<div class="login-intro">
+  <span class="login-intro__eyebrow">Prime Sharks</span>
+  <h1>{{ register() ? 'Werde Teil des Teams' : 'Schön, dass du da bist' }}</h1>
+  <p>{{ register() ? 'Erstelle deinen Zugang.' : 'Melde dich bei deinem Team an.' }}</p>
+</div>
+<app-card [title]="register() ? 'Konto erstellen' : 'Anmelden'">
+  @if (register()) {
+    <form class="auth-form">
+      <div class="flex flex-col">
+        <input type="text" placeholder="Username" [formField]="registerForm.username" />
+        @if (registerForm.username().touched() && registerForm.username().invalid()) {
+          @for (error of registerForm.username().errors(); track error.kind) {
+            <span class="input-error-text">{{ error.message }}</span>
+          }
+        }
+      </div>
+      <input type="password" placeholder="Password" [formField]="registerForm.password" />
+      @if (registerForm.password().touched() && registerForm.password().invalid()) {
+        @for (error of registerForm.password().errors(); track error.kind) {
+          <span class="input-error-text">{{ error.message }}</span>
+        }
+      }
+      <input
+        type="password"
+        placeholder="Confirm Password"
+        [formField]="registerForm.confirmPassword"
+      />
+      @if (registerForm.confirmPassword().touched() && registerForm.confirmPassword().invalid()) {
+        @for (error of registerForm.confirmPassword().errors(); track error.kind) {
+          <span class="input-error-text">{{ error.message }}</span>
+        }
+      }
+      <button type="submit">Registrieren</button>
+    </form>
+  } @else {
+    <form class="auth-form">
+      <input type="text" autocomplete="username" placeholder="Username" />
+      <input type="password" placeholder="Password" />
+      <button type="submit">Anmelden</button>
+    </form>
+  }
+  <a class="auth-switch"
+    routerLink="/login"
+    [queryParams]="!register() ? { register: true } : null"
+    queryParamsHandling="replace"
+    >{{ register() ? 'Schon registriert? Anmelden' : 'Noch kein Konto? Registrieren' }}</a
+  >
+</app-card>
