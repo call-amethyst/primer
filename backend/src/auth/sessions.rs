@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, postgres::types::PgInterval, query_as};
 use uuid::Uuid;
 
-use crate::{error::Error, user::User};
+use crate::{auth::extractor::Identity, error::Error, user::User};
 
 #[non_exhaustive]
 pub struct TokenPair {
@@ -101,21 +101,24 @@ impl SessionRepository {
         Ok(session)
     }
 
-    pub async fn user(&self, token: &Token) -> Result<User, Error> {
-        query_as!(
-            User,
-            "SELECT users.id, users.name, users.riot_name, users.password_hash 
-            FROM users 
-            JOIN sessions 
-            ON sessions.user_id=users.id
-            WHERE sessions.access_token_hash=$1
-            AND expires_at > now()
-            AND revoked_at IS NULL",
-            &token.hash()
+    pub async fn user(&self, token: &Token) -> Result<Identity, Error> {
+        // Use a bound runtime query until the changed SQL can be prepared
+        // against PostgreSQL. Do not invent offline SQLx metadata.
+        let (id, name, riot_name) = sqlx::query_as::<_, (Uuid, String, String)>(
+            "SELECT users.id, users.name, users.riot_name
+             FROM users
+             JOIN sessions ON sessions.user_id = users.id
+             WHERE sessions.access_token_hash = $1
+               AND sessions.expires_at > now()
+               AND sessions.access_expires_at > now()
+               AND sessions.revoked_at IS NULL",
         )
+        .bind(token.hash().to_vec())
         .fetch_optional(&self.pool)
         .await?
-        .ok_or(Error::NotFound)
+        .ok_or(Error::Unauthorized)?;
+
+        Ok(Identity { id, name, riot_name })
     }
 
     pub async fn sessions(&self, user: &User) -> Result<Vec<Session>, Error> {
