@@ -27,6 +27,8 @@ services:
     environment:
       DATABASE_URL: postgres://app:devpassword@db:5432/app
       RUST_LOG: info
+      SQLX_OFFLINE: "true"
+      PRIMER_DEV_USER_IDS: ${PRIMER_DEV_USER_IDS:-}
     volumes:
       - ./backend:/app
       - cargo_registry:/usr/local/cargo/registry

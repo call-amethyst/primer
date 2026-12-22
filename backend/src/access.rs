@@ -190,8 +190,52 @@ async fn set_access(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+struct Teammate {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct TeamContext {
+    id: Uuid,
+    name: String,
+    admin: bool,
+    manage_matches: bool,
+    moderate: bool,
+    diagnostics: bool,
+    teammates: Vec<Teammate>,
+}
+
+fn developer(id: Uuid, configured: &str) -> bool {
+    configured
+        .split(',')
+        .any(|value| Uuid::parse_str(value.trim()).ok() == Some(id))
+}
+
+#[utoipa::path(get, path="/team", responses((status=200, description="Current permissions and active display names", body=TeamContext)))]
+async fn team_context(
+    AuthenticatedUser(user): AuthenticatedUser,
+    State(state): State<AppState>,
+) -> Result<Json<TeamContext>, Error> {
+    let roles = active_roles(&state.pool, user.id).await?;
+    let developers = std::env::var("PRIMER_DEV_USER_IDS").unwrap_or_default();
+    Ok(Json(TeamContext {
+        id: user.id,
+        name: user.name,
+        admin: allows(&roles, Permission::Administer),
+        manage_matches: allows(&roles, Permission::ManageMatches),
+        moderate: allows(&roles, Permission::Moderate),
+        diagnostics: developer(user.id, &developers),
+        teammates: sqlx::query_as("SELECT id, name FROM users WHERE enabled ORDER BY name, id")
+            .fetch_all(&state.pool)
+            .await?,
+    }))
+}
+
 pub(crate) fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(team_context))
         .routes(routes!(members))
         .routes(routes!(invite))
         .routes(routes!(set_access))
@@ -200,6 +244,14 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 #[cfg(test)]
 mod tests {
     use super::{Permission, allows, validate};
+
+    #[test]
+    fn diagnostics_require_an_explicit_id() {
+        let id = uuid::Uuid::new_v4();
+        assert!(!super::developer(id, ""));
+        assert!(!super::developer(id, "admin,invalid"));
+        assert!(super::developer(id, &format!("invalid, {id}")));
+    }
 
     #[test]
     fn roles_are_additive() {
