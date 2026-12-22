@@ -3,9 +3,11 @@ FROM rust:1-bookworm
 
 WORKDIR /app
 
+# Premier uses the HTTPS client included in the Rust image.
+RUN curl --version
+
 # Install Cargo Watch
 
 RUN cargo install cargo-watch --version 8.5.3 --locked
 
 CMD ["cargo", "watch", "-x", "run --locked"]
-

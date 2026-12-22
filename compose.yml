@@ -28,6 +28,9 @@ services:
       DATABASE_URL: postgres://app:devpassword@db:5432/app
       RUST_LOG: info
       SQLX_OFFLINE: "true"
+      PRIMER_PREMIER_TEAM_ID: ${PRIMER_PREMIER_TEAM_ID:-}
+      PRIMER_PREMIER_REGION: ${PRIMER_PREMIER_REGION:-}
+      HENRIK_API_KEY: ${HENRIK_API_KEY:-}
       PRIMER_DEV_USER_IDS: ${PRIMER_DEV_USER_IDS:-}
     volumes:
       - ./backend:/app

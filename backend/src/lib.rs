@@ -2,6 +2,7 @@ pub mod auth;
 pub mod db;
 pub mod error;
 pub mod openapi;
+pub mod premier;
 pub mod ranking;
 pub mod user;
 
