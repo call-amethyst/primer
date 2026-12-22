@@ -21,7 +21,11 @@ export class Rankings {
   busy = signal(false);
   error = signal('');
   labels: Record<string, string> = {
-    MAIN: 'Main', GOOD: 'Sicher', AVERAGE: 'Solide', BAD: 'Unsicher', NOT_PLAYED: 'Nie gespielt',
+    MAIN: 'Erste Wahl',
+    GOOD: 'Gute Wahl',
+    AVERAGE: 'Situativ',
+    BAD: 'Nur im Notfall',
+    NOT_PLAYED: 'Noch nie gespielt',
   };
   ordered = computed(() => {
     const priority = [...this.ranks(), ''];

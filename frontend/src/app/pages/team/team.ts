@@ -19,7 +19,8 @@ export class TeamPage {
   private api = inject(Api);
   roles = ['player', 'substitute', 'captain', 'coach', 'analyst', 'manager', 'admin'];
   members = signal<Member[]>([]);
-  invitation = signal('');
+  invitation = signal<{ code: string; roles: string[] } | null>(null);
+  copyStatus = signal('');
   selected = ['player'];
   busy = signal(false);
   message = signal('');
@@ -47,10 +48,23 @@ export class TeamPage {
   }
 
   invite() {
-    this.invitation.set('');
+    const roles = [...this.selected];
+    this.copyStatus.set('');
     return this.run('invite', async () => {
-      this.invitation.set(await this.api.call<string>('/invitations', 'POST', { roles: this.selected }));
+      const code = await this.api.call<string>('/invitations', 'POST', { roles });
+      this.invitation.set({ code, roles });
     });
+  }
+
+  async copyCode(input: HTMLInputElement) {
+    try {
+      await navigator.clipboard.writeText(input.value);
+      this.copyStatus.set('Code kopiert.');
+    } catch {
+      input.focus();
+      input.select();
+      this.copyStatus.set('Der Code ist markiert. Bitte kopiere ihn manuell.');
+    }
   }
 
   save(member: Member) {

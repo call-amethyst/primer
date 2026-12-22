@@ -16,7 +16,7 @@
     @if (selected(); as agent) {
       <div class="hub-row">
         @for (rank of ranks(); track rank) {
-          <button [disabled]="busy()" [class.hub-quiet]="values()[agent] !== rank"
+          <button class="rank" [disabled]="busy()" [attr.data-rank]="rank"
             [attr.aria-pressed]="values()[agent] === rank" (click)="rate(rank)">{{ labels[rank] || rank }}</button>
         }
         @if (values()[agent]) {
@@ -24,7 +24,7 @@
         }
       </div>
     } @else {
-      <p class="hub-muted">Wähle einen Agent und bewerte, wie sicher du ihn auf dieser Map spielst.</p>
+      <p class="hub-muted">Wen spielst du auf dieser Map am liebsten? Wähle einen Agenten aus.</p>
     }
     </div>
   }
@@ -38,7 +38,7 @@
             <img [src]="image" referrerpolicy="no-referrer" loading="lazy" alt="" (error)="$any($event.target).hidden = true">
           }
           <strong>{{ a }}</strong>
-          <small>{{ labels[values()[a]] || values()[a] || 'Offen' }}</small>
+          <small class="rank" [attr.data-rank]="values()[a]">{{ labels[values()[a]] || values()[a] || 'Unbewertet' }}</small>
         </button>
       }
     </div>
