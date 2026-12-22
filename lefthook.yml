@@ -9,7 +9,7 @@ pre-push:
         - "frontend/**/*.{ts,html,scss,css,json}"
         - "frontend/*.json"
       run: npx prettier --write {staged_files}
-      root: frontend
+      root: frontend  
     - name: angular-build
       glob: "frontend/**/*"
       run: npm run build --prefix frontend
