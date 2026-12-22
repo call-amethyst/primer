@@ -5,9 +5,10 @@ pub mod openapi;
 pub mod ranking;
 pub mod user;
 
+pub mod access;
 pub mod app;
+mod comments;
 mod crud;
-mod notes;
 
 use crate::{auth::service::AuthService, ranking::rankings::RankingRepository};
 use sqlx::PgPool;
@@ -18,3 +19,6 @@ pub struct AppState {
     rankings: RankingRepository,
     pool: PgPool,
 }
+
+mod matches;
+pub mod valorant;

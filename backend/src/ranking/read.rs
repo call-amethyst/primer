@@ -83,16 +83,12 @@ pub(crate) async fn get_my_rankings(
     State(state): State<AppState>,
     Path(map): Path<Map>,
 ) -> Result<Json<RankingsResponse>, Error> {
-    state
-        .rankings
-        .user_rankings(&user.id, &map)
-        .await
-        .map(|rankings| {
-            Json(RankingsResponse {
-                user_id: user.id,
-                rankings,
-            })
+    state.rankings.list(&user.id, &map).await.map(|rankings| {
+        Json(RankingsResponse {
+            user_id: user.id,
+            rankings,
         })
+    })
 }
 
 /// Get another user's rankings.
@@ -121,7 +117,7 @@ pub(crate) async fn get_user_rankings(
 ) -> Result<Json<RankingsResponse>, Error> {
     state
         .rankings
-        .user_rankings(&user_id, &map)
+        .list(&user_id, &map)
         .await
         .map(|rankings| Json(RankingsResponse { user_id, rankings }))
 }
@@ -152,7 +148,7 @@ pub(crate) async fn get_my_agent_ranking(
 ) -> Result<Json<Ranking>, Error> {
     state
         .rankings
-        .user_ranking(&user.id, &map, &agent)
+        .find(&user.id, &map, &agent)
         .await
         .and_then(|ranking| ranking.ok_or(Error::NotFound).map(Json))
 }
@@ -185,7 +181,7 @@ pub(crate) async fn get_user_agent_ranking(
 ) -> Result<Json<Ranking>, Error> {
     state
         .rankings
-        .user_ranking(&user_id, &map, &agent)
+        .find(&user_id, &map, &agent)
         .await
         .and_then(|ranking| ranking.ok_or(Error::NotFound).map(Json))
 }
