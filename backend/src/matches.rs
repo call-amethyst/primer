@@ -112,16 +112,16 @@ async fn games(pool: &PgPool, id: Option<Uuid>, page: Page) -> Result<Vec<Game>,
 }
 
 #[utoipa::path(get, path="/matches", responses((status=200,description="Active matches",body=Vec<Game>)))]
-async fn list(_: AuthenticatedUser, State(state): State<AppState>, Query(page): Query<Page>)
+async fn list(_actor: AuthenticatedUser, State(state): State<AppState>, Query(page): Query<Page>)
     -> Result<Json<Vec<Game>>, Error> {
     Ok(Json(games(&state.pool, None, page).await?))
 }
 
 #[utoipa::path(get, path="/matches/{id}", params(("id"=Uuid, Path, description="Match")),
     responses((status=200,description="Match",body=Game)))]
-async fn get(_: AuthenticatedUser, State(state): State<AppState>, Path(MatchId(id)): Path<MatchId>)
+async fn get(_actor: AuthenticatedUser, State(state): State<AppState>, Path(id): Path<MatchId>)
     -> Result<Json<Game>, Error> {
-    games(&state.pool, Some(id), Page { limit: 1, offset: 0 }).await?
+    games(&state.pool, Some(id.0), Page { limit: 1, offset: 0 }).await?
         .pop().map(Json).ok_or(Error::NotFound)
 }
 
@@ -143,10 +143,10 @@ async fn replace(AuthenticatedUser(actor): AuthenticatedUser, State(state): Stat
 #[utoipa::path(delete, path="/matches/{id}", params(("id"=Uuid, Path, description="Match")),
     responses((status=204,description="Match archived")))]
 async fn archive(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>,
-    Path(MatchId(id)): Path<MatchId>) -> Result<StatusCode, Error> {
+    Path(id): Path<MatchId>) -> Result<StatusCode, Error> {
     require_manager(&state.pool, actor.id).await?;
     sqlx::query("UPDATE matches SET archived=true WHERE id=$1 RETURNING id")
-        .bind(id).fetch_optional(&state.pool).await?.ok_or(Error::NotFound)?;
+        .bind(id.0).fetch_optional(&state.pool).await?.ok_or(Error::NotFound)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

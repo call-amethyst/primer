@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::{AppState, auth::{extractor::AuthenticatedUser, sessions::Token}, error::Error};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Permission {
+pub enum Permission {
     Administer,
     ManageMatches,
     Moderate,
@@ -16,7 +16,8 @@ pub(crate) enum Permission {
     Review,
 }
 
-pub(crate) fn allows(roles: &[String], permission: Permission) -> bool {
+#[must_use]
+pub fn allows(roles: &[String], permission: Permission) -> bool {
     roles.iter().any(|role| match role.as_str() {
         "admin" => true,
         "manager" => matches!(permission, Permission::ManageMatches | Permission::Moderate),

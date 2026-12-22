@@ -1,5 +1,11 @@
+CREATE FUNCTION distinct_role_count(text[]) RETURNS integer
+LANGUAGE sql IMMUTABLE STRICT AS $$
+    SELECT count(DISTINCT role_name)::integer FROM unnest($1) AS r(role_name)
+$$;
+
 CREATE DOMAIN team_roles AS text[] CHECK (
     cardinality(VALUE) BETWEEN 1 AND 7 AND array_ndims(VALUE) = 1
+    AND cardinality(VALUE) = distinct_role_count(VALUE)
     AND array_position(VALUE, NULL) IS NULL
     AND VALUE <@ ARRAY['admin','manager','coach','captain','player','substitute','analyst']
 );
