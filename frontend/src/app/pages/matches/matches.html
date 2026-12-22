@@ -3,6 +3,7 @@
     <section class="hub-panel hub-stack">
       <div class="hub-row">
         <h1>Matches</h1>
+        <a routerLink="/schedule" class="hub-muted">Spielplan →</a>
         @if (me.manage_matches) {
           <button [disabled]="busy() || !!draft() || !maps().length" (click)="edit()">+ Neu</button>
         }
@@ -74,6 +75,9 @@
           <small>{{ g.custom_type || kinds[g.kind] }} · {{ g.played_at | date:'dd.MM.yyyy HH:mm' }}</small>
           <h2>vs. {{ g.opponent }} · {{ g.map }}</h2>
           <small>{{ g.id }}</small>
+          @if (upcoming(g)) {
+            <p><a routerLink="/schedule" [queryParams]="{ event: g.id }">Verfügbarkeit angeben →</a></p>
+          }
         </div>
         @if (g.rounds_for != null) {
           <div class="hub-stack">

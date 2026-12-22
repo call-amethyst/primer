@@ -1,0 +1,92 @@
+@if (api.team(); as me) {
+  <div class="hub-grid">
+    <section class="hub-panel hub-stack" aria-label="Anstehende Termine">
+      <div class="hub-row heading">
+        <h1>Spielplan</h1>
+        @if (me.manage_matches) {
+          <a class="button" routerLink="/matches" [queryParams]="{ new: 'scrim' }">+ Planen</a>
+        }
+      </div>
+      <small>Ortszeit · {{ timezone }}</small>
+      <div class="agenda">
+        @for (slot of events(); track slot.id) {
+          <button class="slot hub-quiet" [disabled]="busy()" [attr.aria-pressed]="slot.id === selected()"
+            (click)="feedback.set(''); error.set(''); select(slot)">
+            <time [attr.datetime]="slot.starts_at">{{ date(slot.starts_at) }} · {{ time(slot) }}</time>
+            <strong>{{ title(slot) }}</strong>
+            <span class="hub-muted" [attr.data-status]="slot.my_status">
+              <i></i>{{ slot.my_status ? labels[slot.my_status] : 'Offen' }}
+              @if (slot.map) { · {{ slot.map }} }
+            </span>
+          </button>
+        } @empty {
+          @if (busy()) { <p role="status">Termine werden geladen …</p> }
+          @else if (!error()) { <p>Keine anstehenden Termine.</p> }
+        }
+      </div>
+      <button class="hub-quiet" [disabled]="busy()" (click)="refresh()">Aktualisieren</button>
+    </section>
+
+    <section class="hub-panel hub-stack" aria-label="Verfügbarkeit">
+      @if (current(); as slot) {
+        <div class="banner">
+          @if (slot.map && art.get(slot.map); as image) {
+            <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
+          }
+          <time [attr.datetime]="slot.starts_at">{{ date(slot.starts_at) }} · {{ time(slot) }} Uhr</time>
+          <h2>{{ title(slot) }}</h2>
+          <div>{{ slot.map || 'Map noch offen' }}
+            @if (slot.premier) { · Warteschlangenfenster }
+          </div>
+        </div>
+        @if (slot.premier && slot.kind === 'playoff') {
+          <small>Teilnahme nur bei Qualifikation.</small>
+        } @else if (!slot.premier) {
+          <a routerLink="/matches" [queryParams]="{ match: slot.id }">Match und Kommentare öffnen →</a>
+        }
+        <div class="hub-row heading">
+          <h2 id="question">Bist du dabei?</h2>
+          @if (slot.my_status) {
+            <button class="hub-quiet reset" [disabled]="busy() || loadingTeam()" (click)="answer(null)">Antwort löschen</button>
+          }
+        </div>
+        <div class="options" role="group" aria-labelledby="question">
+          @for (status of options; track status) {
+            <button class="hub-quiet" [attr.aria-pressed]="slot.my_status === status"
+              [attr.data-status]="status" [disabled]="busy() || loadingTeam()" (click)="answer(status)">
+              <i></i>{{ labels[status] }}
+            </button>
+          }
+        </div>
+      }
+      <p role="alert" class="hub-error">{{ error() }}</p>
+      <p role="status" class="hub-muted notice">{{ feedback() }}</p>
+      @if (current(); as slot) {
+        <article class="hub-stack" [attr.aria-busy]="loadingTeam()">
+          <h2>Team</h2>
+          @if (loadingTeam()) { <p>Antworten werden geladen …</p> }
+          @else if (teamError()) {
+            <div class="hub-row">
+              <p role="alert" class="hub-error">{{ teamError() }}</p>
+              <button class="hub-quiet" [disabled]="busy()" (click)="select(slot)">Erneut versuchen</button>
+            </div>
+          } @else {
+            @for (group of groups(); track group.status) {
+              <div class="group" [attr.data-status]="group.status">
+                <strong><i></i>{{ group.status ? labels[group.status] : 'Offen' }} · {{ group.people.length }}</strong>
+                <div class="hub-row">
+                  @for (person of group.people; track person.user_id) {
+                    <span class="person">{{ person.name }}{{ person.user_id === me.id ? ' (du)' : '' }}</span>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </article>
+      } @else if (!busy() && !error()) {
+        <h2>Hier siehst du, wer Zeit hat.</h2>
+        <p>Geplante Matches, Scrims und Premier-Termine erscheinen automatisch im Spielplan.</p>
+      }
+    </section>
+  </div>
+}

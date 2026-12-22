@@ -11,6 +11,15 @@
   </div>
 </section>
 <section class="dashboard" aria-label="Team-Bereiche">
+  <app-card title="Spielplan">
+    <div class="feature-card">
+      <div class="feature-card__icon feature-card__icon--aqua">
+        <ng-icon name="gameCalendar" size="64"></ng-icon>
+      </div>
+      <p>Sieh, wer Zeit hat, und sag für den nächsten Termin zu.</p>
+      <a class="feature-card__hint" routerLink="/schedule">Zum Spielplan →</a>
+    </div>
+  </app-card>
   <app-card title="Matches">
     <div class="feature-card">
       <div class="feature-card__icon feature-card__icon--blue">
@@ -23,7 +32,7 @@
   <app-card title="Rankings">
     <div class="feature-card">
       <div class="feature-card__icon feature-card__icon--green">
-        <ng-icon name="gameCalendar" size="64"></ng-icon>
+        <ng-icon name="gamePodium" size="64"></ng-icon>
       </div>
       <p>Wähle deine besten Agents für jede Map.</p>
       <a class="feature-card__hint" routerLink="/rankings">Meine Rankings →</a>

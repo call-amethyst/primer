@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../api';
 import { Artwork } from '../../artwork';
@@ -34,7 +35,7 @@ interface Comment { id: string; user_id: string; content: string; created_at: st
 
 @Component({
   selector: 'app-matches',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, RouterLink],
   templateUrl: './matches.html',
   styleUrl: './matches.scss',
 })
@@ -46,6 +47,10 @@ export class Matches {
   kinds: Record<string, string> = { scrim: 'Scrim', normal: 'Match', playoff: 'Playoff', other: 'Sonstiges' };
   choices = Object.keys(this.kinds);
   readonly sides = [true, false];
+
+  upcoming(g: Game) {
+    return !g.archived && g.rounds_for == null && Date.parse(g.played_at) > Date.now();
+  }
 
   result(g: Game) {
     if (g.rounds_for == null || g.rounds_against == null) return '';
@@ -72,7 +77,13 @@ export class Matches {
 
   constructor() {
     this.art.load('maps');
-    void this.run(() => this.reload());
+    const params = inject(ActivatedRoute).snapshot.queryParamMap;
+    void this.run(async () => {
+      await this.reload(params.get('match') ?? undefined);
+      if (params.get('new') === 'scrim' && this.api.team()?.manage_matches) {
+        this.edit(undefined, new Date(Date.now() + 3600000));
+      }
+    });
   }
 
   async run(task: () => Promise<void>) {
@@ -114,12 +125,12 @@ export class Matches {
     return this.run(() => this.reload(this.current()?.id));
   }
 
-  edit(game?: Game) {
+  edit(game?: Game, defaultTime = new Date()) {
     if (this.content.trim() && !confirm('Kommentar verwerfen?')) return;
     this.compose();
     this.error.set('');
     this.editing = game?.id ?? '';
-    const time = game ? new Date(game.played_at) : new Date();
+    const time = game ? new Date(game.played_at) : defaultTime;
     this.draft.set({
       opponent: game?.opponent ?? '', map: game?.map ?? this.maps()[0],
       played_at: new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 19),

@@ -52,7 +52,8 @@ export class Login {
       await this.api.login(this.riot.trim(), this.password);
       this.password = '';
       const next = this.route.snapshot.queryParamMap.get('next') ?? '';
-      await this.router.navigateByUrl(['/team', '/rankings', '/matches'].includes(next) ? next : '/matches');
+      await this.router.navigateByUrl(['/team', '/rankings', '/matches', '/schedule'].includes(next) ||
+        /^\/schedule\?event=[a-f0-9-]{36}$/i.test(next) ? next : '/matches');
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
       this.error.set(status === 401 ? 'Riot-ID oder Passwort stimmt nicht.' :

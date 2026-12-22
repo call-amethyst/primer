@@ -11,6 +11,7 @@ const admin: CanActivateFn = () => inject(Api).team()?.admin || inject(Router).p
 export const routes: Routes = [
   { path: 'login', component: Login, canActivate: [() => !inject(Api).team() || inject(Router).parseUrl('/matches')] },
   { path: 'home', component: Homepage },
+  { path: 'schedule', canActivate: [signedIn], loadComponent: () => import('./pages/schedule/schedule').then(m => m.Schedule) },
   { path: 'matches', canActivate: [signedIn], loadComponent: () => import('./pages/matches/matches').then(m => m.Matches) },
   { path: 'rankings', canActivate: [signedIn], loadComponent: () => import('./pages/rankings/rankings').then(m => m.Rankings) },
   { path: 'team', canActivate: [signedIn, admin], loadComponent: () => import('./pages/team/team').then(m => m.TeamPage) },
