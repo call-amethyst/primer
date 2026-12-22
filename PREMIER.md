@@ -60,6 +60,46 @@ is empty. Manual matches, scrims and comments work without an API key.
    Imported game details are read-only.
 >>>>>>> f0bbe69 (feat(matches): show Premier results and KDA with setup instructions)
 
+## Schedule and attendance
+
+With the same bearer token, call `GET /api/v1/schedule?limit=50&offset=0`.
+Results are sorted by start time and UUID. Use the returned `id` for attendance.
+A manually scheduled match uses its existing match UUID. A Premier window has
+its own Primer UUID because one window can produce zero or more games.
+
+| Request under `/api/v1/schedule/{id}/attendance` | Result |
+| --- | --- |
+| GET | All enabled teammates, each with a user ID, name and nullable status |
+| PUT with `{"status":"available"}` | Create or replace your own response |
+| DELETE | Clear your own response |
+
+The three accepted statuses are `available`, `unknown` and `unavailable`.
+A null status means no response. Successful writes return 204. No request
+accepts a user ID as the owner. The list includes `my_status` for the caller.
+Any enabled account can answer, including substitutes and coaches. An answer
+does not assign a player to the lineup. Past, archived, cancelled or missing
+events return 404 on attendance routes. Responses close at the scheduled start.
+
+Schedule a manual scrim or match with the existing match endpoints and a future
+`played_at`. These work even when Premier sync is disabled.
+
+### Premier windows
+
+The worker reads `/valorant/v1/premier/{team_uuid}`, verifies the team ID and
+uses its placement conference to filter `/valorant/v1/premier/seasons/{region}`.
+It joins scheduled slots to event definitions by event UUID. Practice
+(SCRIM or PRACTICE), league and tournament slots appear as `practice`, `normal`
+and `playoff` with `premier: true`. Only explicitly identified slots are shown.
+A tournament window does not guarantee qualification. The opponent is unknown
+and a map is shown only when the provider supplies one recognized map.
+
+A successful refresh replaces the single team's future windows in a transaction.
+The team, event UUID and start time identify a slot. Refreshing its map or end
+time keeps answers. A changed start time requires a fresh answer. Withdrawn
+slots are hidden and keep their answers if reinstated. Failed requests leave
+the last schedule intact. Disabling sync stops refreshes and cached windows
+age out at their start times.
+
 ## Optional account links
 
 Before the first import, register verified, consenting team members in
@@ -78,7 +118,7 @@ New links apply to future imports. Existing scoreboards are snapshots.
 
 ## Behavior and troubleshooting
 
-- On startup and 15 minutes after each run, the adapter requests only
+- On startup and 15 minutes after each run, the adapter also requests
   `/valorant/v1/premier/{team_uuid}/history`. League entries become normal
   matches and tournament entries become playoffs. No personal histories.
 - Unknown IDs are requested from `/valorant/v4/match/{region}/{match_id}`

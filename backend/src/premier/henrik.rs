@@ -1,3 +1,5 @@
+mod calendar;
+
 use std::{collections::HashSet, time::Duration};
 
 use chrono::{DateTime, Utc};
@@ -120,6 +122,10 @@ impl History {
 }
 
 impl PremierProvider for Henrik {
+    async fn windows(&self, team: Uuid) -> Result<Vec<super::schedule::Window>, SyncError> {
+        self.calendar(team).await
+    }
+
     async fn history(&self, team: Uuid) -> Result<Vec<Candidate>, SyncError> {
         self.get::<History>(&format!("v1/premier/{team}/history"))
             .await

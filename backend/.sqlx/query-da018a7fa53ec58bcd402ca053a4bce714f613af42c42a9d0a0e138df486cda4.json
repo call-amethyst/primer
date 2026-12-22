@@ -1,0 +1,147 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id AS \"id!\", e.starts_at AS \"starts_at!\", e.ends_at AS \"ends_at?\",\n                  e.kind AS \"kind!: EventKind\", e.custom_type AS \"custom_type?\", e.map AS \"map?: Map\",\n                  e.opponent AS \"opponent?\", e.premier AS \"premier!\", a.status AS \"my_status?: Status\"\n           FROM upcoming_events e LEFT JOIN attendance a ON a.event_id=e.id AND a.user_id=$1\n           ORDER BY e.starts_at, e.id LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "starts_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ends_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "ends_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind!: EventKind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "custom_type?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "custom_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "map?: Map",
+        "type_info": {
+          "Custom": {
+            "name": "game_map",
+            "kind": {
+              "Enum": [
+                "BIND",
+                "HAVEN",
+                "SPLIT",
+                "ASCENT",
+                "ICEBOX",
+                "BREEZE",
+                "FRACTURE",
+                "PEARL",
+                "LOTUS",
+                "SUNSET",
+                "ABYSS",
+                "CORRODE",
+                "SUMMIT"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "opponent?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "opponent"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "premier!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "upcoming_events",
+            "name": "premier"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "my_status?: Status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attendance",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "da018a7fa53ec58bcd402ca053a4bce714f613af42c42a9d0a0e138df486cda4"
+}

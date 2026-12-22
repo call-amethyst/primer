@@ -8,6 +8,7 @@ pub mod user;
 
 pub mod access;
 pub mod app;
+mod attendance;
 mod comments;
 mod crud;
 

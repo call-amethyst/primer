@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attendance(match_id,window_id,user_id,status) VALUES($1,$2,$3,$4)\n             ON CONFLICT(event_id,user_id) DO UPDATE SET status=EXCLUDED.status",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "945155e92c9084ebe3747dbcec4ddc3a4a213f5192b39892f49da2a18dfcd2d9"
+}
