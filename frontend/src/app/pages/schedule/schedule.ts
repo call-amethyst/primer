@@ -115,6 +115,12 @@ export class Schedule {
     }
   }
 
+  choose(slot: EventSlot) {
+    this.feedback.set('');
+    this.error.set('');
+    return this.select(slot);
+  }
+
   async select(slot?: EventSlot) {
     const request = ++this.request;
     this.selected.set(slot?.id ?? null);

@@ -22,3 +22,8 @@ jobs:
       - run: npm run build
       - run: npm test -- --watch=false
         if: success() || failure()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schedule-ui
+          retention-days: 1
+          path: frontend/dist/frontend/browser/

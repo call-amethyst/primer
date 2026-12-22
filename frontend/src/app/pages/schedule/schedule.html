@@ -11,7 +11,7 @@
       <div class="agenda">
         @for (slot of events(); track slot.id) {
           <button class="slot hub-quiet" [disabled]="busy()" [attr.aria-pressed]="slot.id === selected()"
-            (click)="feedback.set(''); error.set(''); select(slot)">
+            (click)="choose(slot)">
             <time [attr.datetime]="slot.starts_at">{{ date(slot.starts_at) }} · {{ time(slot) }}</time>
             <strong>{{ title(slot) }}</strong>
             <span class="hub-muted" [attr.data-status]="slot.my_status">
@@ -36,7 +36,7 @@
           <time [attr.datetime]="slot.starts_at">{{ date(slot.starts_at) }} · {{ time(slot) }} Uhr</time>
           <h2>{{ title(slot) }}</h2>
           <div>{{ slot.map || 'Map noch offen' }}
-            @if (slot.premier) { · Warteschlangenfenster }
+            @if (slot.premier) { · Queue-Zeit }
           </div>
         </div>
         @if (slot.premier && slot.kind === 'playoff') {
