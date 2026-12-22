@@ -1287,6 +1287,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "color-eyre",
+ "primer-macros",
  "rand",
  "serde",
  "sha2 0.11.1",
@@ -1298,6 +1299,15 @@ dependencies = [
  "utoipa-axum",
  "utoipa-swagger-ui",
  "uuid",
+]
+
+[[package]]
+name = "primer-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
