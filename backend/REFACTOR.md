@@ -75,7 +75,8 @@ or a custom transactional operation.
 - Add typed configuration, structured errors and reusable validation extractors.
 - Add cookie sessions with CSRF protection, logout/revocation, and rate limits;
   keep existing bearer contracts until the Angular migration is coordinated.
-- Move the ranking bulk updates into the repository; support composite keys
-  and upsert in the macro before migrating ranking routes.
+- Support ranking-specific composite keys and upsert in the macro before
+  migrating ranking routes. The existing bulk transaction logic is now
+  repository-owned.
 - Add full HTTP integration tests for generated routes, validation and auth.
 - Add resource scaffolding only once the reference resource is stable.

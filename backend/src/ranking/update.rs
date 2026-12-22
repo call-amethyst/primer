@@ -117,60 +117,10 @@ pub(crate) async fn replace_rankings(
     Path(map): Path<Map>,
     Json(payload): Json<ReplaceRankingsRequest>,
 ) -> Result<Json<RankingsResponse>, Error> {
-    // Reject duplicate agents before modifying anything.
-    let mut seen = std::collections::HashSet::new();
-
-    for ranking in &payload.rankings {
-        if !seen.insert(&ranking.agent) {
-            return Err(Error::Duplicate);
-        }
-    }
-
-    let mut tx = state.pool.begin().await?;
-
-    // Remove all existing rankings for this map.
-    sqlx::query!(
-        r#"
-        DELETE FROM rankings
-        WHERE user_id = $1 AND map = $2
-        "#,
-        user.id,
-        map ,
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    // Insert the replacement rankings.
-    for ranking in &payload.rankings {
-        sqlx::query!(
-            r#"
-            INSERT INTO rankings (user_id, map, agent, rank)
-            VALUES ($1, $2, $3, $4)
-            "#,
-            user.id,
-            map,
-            &ranking.agent,
-            &ranking.rank,
-        )
-        .execute(&mut *tx)
+    let rankings = state
+        .rankings
+        .replace_user_rankings(user.id, map, payload)
         .await?;
-    }
-
-    // Read the resulting rankings before committing.
-    let rankings = sqlx::query_as!(
-        Ranking,
-        r#"
-        SELECT agent, rank
-        FROM rankings
-        WHERE user_id = $1 AND map = $2
-        "#,
-        user.id,
-        map as _,
-    )
-    .fetch_all(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
 
     Ok(Json(RankingsResponse {
         user_id: user.id,
@@ -208,73 +158,10 @@ pub(crate) async fn patch_rankings(
     Path(map): Path<Map>,
     Json(payload): Json<PatchRankingsRequest>,
 ) -> Result<Json<RankingsResponse>, Error> {
-    // Reject duplicate or conflicting agents.
-    let mut seen = std::collections::HashSet::new();
-
-    for ranking in &payload.upsert {
-        if !seen.insert(&ranking.agent) {
-            return Err(Error::Duplicate);
-        }
-    }
-
-    for agent in &payload.remove {
-        if !seen.insert(agent) {
-            return Err(Error::Duplicate);
-        }
-    }
-
-    let mut tx = state.pool.begin().await?;
-
-    // Remove specified rankings.
-    for agent in &payload.remove {
-        sqlx::query!(
-            r#"
-            DELETE FROM rankings
-            WHERE user_id = $1
-              AND map = $2
-              AND agent = $3
-            "#,
-            user.id,
-            map as _,
-            agent as _,
-        )
-        .execute(&mut *tx)
+    let rankings = state
+        .rankings
+        .patch_user_rankings(user.id, map, payload)
         .await?;
-    }
-
-    // Insert or update specified rankings.
-    for ranking in &payload.upsert {
-        sqlx::query!(
-            r#"
-            INSERT INTO rankings (user_id, map, agent, rank)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (user_id, map, agent)
-            DO UPDATE SET rank = EXCLUDED.rank
-            "#,
-            user.id,
-            map as _,
-            &ranking.agent as _,
-            &ranking.rank as _,
-        )
-        .execute(&mut *tx)
-        .await?;
-    }
-
-    // Fetch the updated ranking list.
-    let rankings = sqlx::query_as!(
-        Ranking,
-        r#"
-        SELECT agent, rank
-        FROM rankings
-        WHERE user_id = $1 AND map = $2
-        "#,
-        user.id,
-        map as _,
-    )
-    .fetch_all(&mut *tx)
-    .await?;
-
-    tx.commit().await?;
 
     Ok(Json(RankingsResponse {
         user_id: user.id,

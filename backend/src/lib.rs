@@ -11,6 +11,7 @@ mod crud;
 #[cfg(feature = "notes-preview")]
 mod notes;
 
+#[cfg(feature = "notes-preview")]
 use sqlx::PgPool;
 use crate::{
     auth::service::AuthService, ranking::rankings::RankingRepository,
@@ -20,5 +21,6 @@ use crate::{
 pub struct AppState {
     auth: AuthService,
     rankings: RankingRepository,
+    #[cfg(feature = "notes-preview")]
     pool: PgPool,
 }

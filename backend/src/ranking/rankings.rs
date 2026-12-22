@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::{
     error::Error,
-    ranking::model::{Agent, Map, Ranking},
+    ranking::model::{Agent, Map, PatchRankingsRequest, Ranking, ReplaceRankingsRequest},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,5 +207,146 @@ impl RankingRepository {
         } else {
             Err(Error::NotFound)
         }
+    }
+
+    pub(crate) async fn replace_user_rankings(
+        &self,
+        user_id: Uuid,
+        map: Map,
+        payload: ReplaceRankingsRequest,
+    ) -> Result<Vec<Ranking>, Error> {
+        // Reject duplicate agents before modifying anything.
+        let mut seen = std::collections::HashSet::new();
+
+        for ranking in &payload.rankings {
+            if !seen.insert(&ranking.agent) {
+                return Err(Error::Duplicate);
+            }
+        }
+
+        let mut tx = self.pool.begin().await?;
+
+        // Remove all existing rankings for this map.
+        sqlx::query!(
+            r#"
+        DELETE FROM rankings
+        WHERE user_id = $1 AND map = $2
+        "#,
+            user_id,
+            map ,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        // Insert the replacement rankings.
+        for ranking in &payload.rankings {
+            sqlx::query!(
+                r#"
+            INSERT INTO rankings (user_id, map, agent, rank)
+            VALUES ($1, $2, $3, $4)
+            "#,
+                user_id,
+                map,
+                &ranking.agent,
+                &ranking.rank,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        // Read the resulting rankings before committing.
+        let rankings = sqlx::query_as!(
+            Ranking,
+            r#"
+        SELECT agent, rank
+        FROM rankings
+        WHERE user_id = $1 AND map = $2
+        "#,
+            user_id,
+            map as _,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(rankings)
+    }
+
+    pub(crate) async fn patch_user_rankings(
+        &self,
+        user_id: Uuid,
+        map: Map,
+        payload: PatchRankingsRequest,
+    ) -> Result<Vec<Ranking>, Error> {
+        // Reject duplicate or conflicting agents.
+        let mut seen = std::collections::HashSet::new();
+
+        for ranking in &payload.upsert {
+            if !seen.insert(&ranking.agent) {
+                return Err(Error::Duplicate);
+            }
+        }
+
+        for agent in &payload.remove {
+            if !seen.insert(agent) {
+                return Err(Error::Duplicate);
+            }
+        }
+
+        let mut tx = self.pool.begin().await?;
+
+        // Remove specified rankings.
+        for agent in &payload.remove {
+            sqlx::query!(
+                r#"
+            DELETE FROM rankings
+            WHERE user_id = $1
+              AND map = $2
+              AND agent = $3
+            "#,
+                user_id,
+                map as _,
+                agent as _,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        // Insert or update specified rankings.
+        for ranking in &payload.upsert {
+            sqlx::query!(
+                r#"
+            INSERT INTO rankings (user_id, map, agent, rank)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (user_id, map, agent)
+            DO UPDATE SET rank = EXCLUDED.rank
+            "#,
+                user_id,
+                map as _,
+                &ranking.agent as _,
+                &ranking.rank as _,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+
+        // Fetch the updated ranking list.
+        let rankings = sqlx::query_as!(
+            Ranking,
+            r#"
+        SELECT agent, rank
+        FROM rankings
+        WHERE user_id = $1 AND map = $2
+        "#,
+            user_id,
+            map as _,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+
+        Ok(rankings)
     }
 }

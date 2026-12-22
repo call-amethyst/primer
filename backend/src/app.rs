@@ -19,12 +19,18 @@ use crate::{
 /// Construct the application independently of the listener, for tests and embedding.
 #[must_use]
 pub fn build_app(pool: PgPool) -> Router {
+    let auth = AuthService::new(
+        UserRepository::new(pool.clone()),
+        SessionRepository::new(pool.clone()),
+    );
+    #[cfg(feature = "notes-preview")]
+    let rankings = RankingRepository::new(pool.clone());
+    #[cfg(not(feature = "notes-preview"))]
+    let rankings = RankingRepository::new(pool);
     let app_state = AppState {
-        auth: AuthService::new(
-            UserRepository::new(pool.clone()),
-            SessionRepository::new(pool.clone()),
-        ),
-        rankings: RankingRepository::new(pool.clone()),
+        auth,
+        rankings,
+        #[cfg(feature = "notes-preview")]
         pool,
     };
     let auth = OpenApiRouter::new()
