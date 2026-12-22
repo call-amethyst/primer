@@ -7,10 +7,7 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
     AppState,
-    auth::{
-        extractor::AuthenticatedUser, login::login, refresh::refresh, register::register,
-        service::AuthService, sessions::SessionRepository,
-    },
+    auth::{extractor::AuthenticatedUser, login::{__path_login, login}, refresh::{__path_refresh, refresh}, register::{__path_register, register}, service::AuthService, sessions::SessionRepository},
     openapi::ApiDoc,
     ranking::{self, rankings::RankingRepository},
     user::UserRepository,

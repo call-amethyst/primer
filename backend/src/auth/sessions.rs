@@ -118,7 +118,11 @@ impl SessionRepository {
         .await?
         .ok_or(Error::Unauthorized)?;
 
-        Ok(Identity { id, name, riot_name })
+        Ok(Identity {
+            id,
+            name,
+            riot_name,
+        })
     }
 
     pub async fn rotate(
@@ -130,7 +134,7 @@ impl SessionRepository {
     ) -> Result<Session, Error> {
         query_as!(
             Session,
-        "UPDATE sessions
+            "UPDATE sessions
         SET
             access_token_hash = $3,
             refresh_token_hash = $4,
@@ -187,13 +191,15 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn access_expiry_is_independent_of_session_expiry(pool: PgPool) -> Result<(), Error> {
         let user_id = Uuid::new_v4();
-        sqlx::query("INSERT INTO users (id, name, riot_name, password_hash) VALUES ($1, $2, $3, $4)")
-            .bind(user_id)
-            .bind("Test")
-            .bind(user_id.to_string())
-            .bind("unused test fixture")
-            .execute(&pool)
-            .await?;
+        sqlx::query(
+            "INSERT INTO users (id, name, riot_name, password_hash) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(user_id)
+        .bind("Test")
+        .bind(user_id.to_string())
+        .bind("unused test fixture")
+        .execute(&pool)
+        .await?;
 
         let tokens = TokenPair::random();
         let id: Uuid = sqlx::query_scalar(
@@ -208,11 +214,16 @@ mod tests {
 
         let repo = SessionRepository::new(pool.clone());
         assert_eq!(repo.user(&tokens.access).await?.id, user_id);
-        sqlx::query("UPDATE sessions SET access_expires_at = now() - interval '1 second' WHERE id = $1")
-            .bind(id)
-            .execute(&pool)
-            .await?;
-        assert!(matches!(repo.user(&tokens.access).await, Err(Error::Unauthorized)));
+        sqlx::query(
+            "UPDATE sessions SET access_expires_at = now() - interval '1 second' WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&pool)
+        .await?;
+        assert!(matches!(
+            repo.user(&tokens.access).await,
+            Err(Error::Unauthorized)
+        ));
         Ok(())
     }
 }

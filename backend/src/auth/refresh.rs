@@ -69,7 +69,10 @@ pub(crate) async fn refresh(
     State(app_state): State<AppState>,
     Json(request): Json<RefreshRequest>,
 ) -> Result<impl IntoResponse, Error> {
-    let issued = app_state.auth.refresh(request.user_id, &request.refresh_token).await?;
+    let issued = app_state
+        .auth
+        .refresh(request.user_id, &request.refresh_token)
+        .await?;
     let session = issued.session;
     let tokens = issued.tokens;
 

@@ -12,12 +12,12 @@ use crate::{
 };
 
 #[derive(Clone)]
-pub(crate) struct AuthService {
+pub struct AuthService {
     users: UserRepository,
     sessions: SessionRepository,
 }
 
-pub(crate) struct IssuedSession {
+pub struct IssuedSession {
     pub user_id: Uuid,
     pub session: Session,
     pub tokens: TokenPair,
@@ -50,13 +50,17 @@ impl AuthService {
         riot_name: &str,
         password: String,
     ) -> Result<IssuedSession, Error> {
-        let user = self.users.with_riot_name(riot_name).await.map_err(|error| {
-            if matches!(error, Error::NotFound) {
-                Error::Unauthorized
-            } else {
-                error
-            }
-        })?;
+        let user = self
+            .users
+            .with_riot_name(riot_name)
+            .await
+            .map_err(|error| {
+                if matches!(error, Error::NotFound) {
+                    Error::Unauthorized
+                } else {
+                    error
+                }
+            })?;
         let hash = user.password_hash.clone();
         tokio::task::spawn_blocking(move || {
             let hash = PasswordHash::new(&hash).map_err(|_| Error::Internal)?;
@@ -68,10 +72,15 @@ impl AuthService {
         .map_err(|_| Error::Internal)??;
 
         let tokens = TokenPair::random();
-        let session = self.sessions
+        let session = self
+            .sessions
             .create(&user, Duration::days(30), Duration::hours(1), &tokens)
             .await?;
-        Ok(IssuedSession { user_id: user.id, session, tokens })
+        Ok(IssuedSession {
+            user_id: user.id,
+            session,
+            tokens,
+        })
     }
 
     pub(crate) async fn refresh(
@@ -81,10 +90,15 @@ impl AuthService {
     ) -> Result<IssuedSession, Error> {
         let refresh = Token::from_base_64(refresh).ok_or(Error::Unauthorized)?;
         let tokens = TokenPair::random();
-        let session = self.sessions
+        let session = self
+            .sessions
             .rotate(&user_id, &refresh, &tokens, Duration::hours(1))
             .await?;
-        Ok(IssuedSession { user_id, session, tokens })
+        Ok(IssuedSession {
+            user_id,
+            session,
+            tokens,
+        })
     }
 
     pub(crate) async fn authenticate(&self, token: &Token) -> Result<Identity, Error> {

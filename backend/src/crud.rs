@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 #[derive(Deserialize)]
-pub(crate) struct Page {
+pub struct Page {
     #[serde(default = "default_limit")]
     pub limit: i64,
     #[serde(default)]

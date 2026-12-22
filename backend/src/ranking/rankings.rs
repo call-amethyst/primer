@@ -233,7 +233,7 @@ impl RankingRepository {
         WHERE user_id = $1 AND map = $2
         "#,
             user_id,
-            map ,
+            map,
         )
         .execute(&mut *tx)
         .await?;

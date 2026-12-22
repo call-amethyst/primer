@@ -72,7 +72,10 @@ pub(crate) async fn login(
     State(app_state): State<AppState>,
     Json(request): Json<LoginRequest>,
 ) -> Result<impl IntoResponse, Error> {
-    let issued = app_state.auth.login(&request.riot_name, request.password).await?;
+    let issued = app_state
+        .auth
+        .login(&request.riot_name, request.password)
+        .await?;
     let session = issued.session;
     let tokens = issued.tokens;
 

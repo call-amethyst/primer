@@ -1,9 +1,20 @@
 use axum::{
-    Json, extract::{Path, State}, http::StatusCode 
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
 };
 
 use crate::{
-    AppState, auth::extractor::AuthenticatedUser, error::Error, ranking::{model::{Agent, Map, PatchRankingsRequest, Ranking, RankingsResponse, ReplaceRankingsRequest, UpdateRankingRequest}, rankings::RankingUpdateResult},
+    AppState,
+    auth::extractor::AuthenticatedUser,
+    error::Error,
+    ranking::{
+        model::{
+            Agent, Map, PatchRankingsRequest, Ranking, RankingsResponse, ReplaceRankingsRequest,
+            UpdateRankingRequest,
+        },
+        rankings::RankingUpdateResult,
+    },
 };
 
 impl From<RankingUpdateResult> for StatusCode {
@@ -46,8 +57,14 @@ pub(crate) async fn put_agent_ranking(
     Path((map, agent)): Path<(Map, Agent)>,
     Json(payload): Json<UpdateRankingRequest>,
 ) -> Result<(StatusCode, Json<Ranking>), Error> {
-    let ranking = Ranking { agent, rank: payload.rank };
-    let result = state.rankings.upsert_user_ranking(&user.id, &map, &ranking).await?;
+    let ranking = Ranking {
+        agent,
+        rank: payload.rank,
+    };
+    let result = state
+        .rankings
+        .upsert_user_ranking(&user.id, &map, &ranking)
+        .await?;
 
     Ok((result.into(), Json(ranking)))
 }
@@ -81,8 +98,14 @@ pub(crate) async fn patch_agent_ranking(
     Path((map, agent)): Path<(Map, Agent)>,
     Json(payload): Json<UpdateRankingRequest>,
 ) -> Result<Json<Ranking>, Error> {
-    let ranking = Ranking { agent, rank: payload.rank };
-    state.rankings.update_user_ranking(&user.id, &map, &ranking).await?;
+    let ranking = Ranking {
+        agent,
+        rank: payload.rank,
+    };
+    state
+        .rankings
+        .update_user_ranking(&user.id, &map, &ranking)
+        .await?;
 
     Ok(Json(ranking))
 }
@@ -108,7 +131,7 @@ pub(crate) async fn patch_agent_ranking(
         (status = 400, description = "Invalid request"),
         (status = 401, description = "Unauthorized"),
         (status = 409, description = "Duplicate agents"),
-    
+
     )
 )]
 pub(crate) async fn replace_rankings(
