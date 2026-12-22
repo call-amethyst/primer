@@ -35,7 +35,7 @@ pub(crate) async fn delete_agent_ranking(
 ) -> Result<StatusCode, Error> {
     state
         .rankings
-        .delete_user_ranking(&user.id, &map, &agent)
+        .delete(&user.id, &map, &agent)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

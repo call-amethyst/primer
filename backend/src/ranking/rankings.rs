@@ -1,4 +1,4 @@
-use sqlx::{PgPool, query, query_as};
+use sqlx::{PgPool, query};
 use uuid::Uuid;
 
 use crate::{
@@ -23,57 +23,7 @@ impl RankingRepository {
         Self { pool }
     }
 
-    /// Creates or updates an agent ranking depending on the mode.
-    pub(crate) async fn create_user_ranking(
-        &self,
-        user_id: &Uuid,
-        map: &Map,
-        ranking: &Ranking,
-    ) -> Result<(), Error> {
-        query!(
-            r#"
-                INSERT INTO rankings
-                    (user_id, map, agent, rank)
-                VALUES ($1, $2, $3, $4)
-            "#,
-            user_id,
-            map,
-            &ranking.agent,
-            &ranking.rank,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    pub(crate) async fn update_user_ranking(
-        &self,
-        user_id: &Uuid,
-        map: &Map,
-        ranking: &Ranking,
-    ) -> Result<(), Error> {
-        let result = query!(
-            r#"
-                UPDATE rankings
-                SET rank = $4
-                WHERE user_id = $1
-                AND map = $2
-                AND agent = $3
-            "#,
-            user_id,
-            map,
-            &ranking.agent,
-            &ranking.rank,
-        )
-        .execute(&self.pool)
-        .await?;
-
-        if result.rows_affected() == 0 {
-            Err(Error::NotFound)
-        } else {
-            Ok(())
-        }
-    }
+    primer_macros::scoped_pair!(rankings, map, Map, agent, Agent, rank, Ranking);
 
     pub(crate) async fn upsert_user_ranking(
         &self,
@@ -104,82 +54,6 @@ impl RankingRepository {
         } else {
             RankingUpdateResult::Updated
         })
-    }
-
-    /// Fetches all rankings for a user on a map.
-    pub(crate) async fn user_rankings(
-        &self,
-        user_id: &Uuid,
-        map: &Map,
-    ) -> Result<Vec<Ranking>, Error> {
-        query_as!(
-            Ranking,
-            r#"
-            SELECT agent, rank
-            FROM rankings
-            WHERE user_id = $1 AND map = $2
-            "#,
-            user_id,
-            map,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(Error::Database)
-    }
-
-    /// Fetches one agent ranking.
-    pub(crate) async fn user_ranking(
-        &self,
-        user_id: &Uuid,
-        map: &Map,
-        agent: &Agent,
-    ) -> Result<Option<Ranking>, Error> {
-        query_as!(
-            Ranking,
-            r#"
-            SELECT agent, rank
-            FROM rankings
-            WHERE user_id = $1
-              AND map = $2
-              AND agent = $3
-            "#,
-            user_id,
-            map,
-            agent,
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(Error::Database)
-    }
-
-    /// Deletes one agent ranking.
-    ///
-    /// Returns true if a row was deleted.
-    pub(crate) async fn delete_user_ranking(
-        &self,
-        user_id: &Uuid,
-        map: &Map,
-        agent: &Agent,
-    ) -> Result<(), Error> {
-        let result = query!(
-            r#"
-            DELETE FROM rankings
-            WHERE user_id = $1
-              AND map = $2
-              AND agent = $3
-            "#,
-            user_id,
-            map,
-            agent,
-        )
-        .execute(&self.pool)
-        .await?;
-
-        if result.rows_affected() > 0 {
-            Ok(())
-        } else {
-            Err(Error::NotFound)
-        }
     }
 
     /// Deletes every ranking belonging to a user on a map.

@@ -104,7 +104,7 @@ pub(crate) async fn patch_agent_ranking(
     };
     state
         .rankings
-        .update_user_ranking(&user.id, &map, &ranking)
+        .update(&user.id, &map, &ranking)
         .await?;
 
     Ok(Json(ranking))

@@ -43,7 +43,7 @@ pub(crate) async fn create_ranking(
     };
     state
         .rankings
-        .create_user_ranking(&user.id, &map, &ranking)
+        .insert(&user.id, &map, &ranking)
         .await?;
     Ok(Json(ranking))
 }
