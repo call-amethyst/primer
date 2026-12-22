@@ -60,7 +60,7 @@ jobs:
             return route.fulfill({path:fs.existsSync(file)&&fs.statSync(file).isFile()?file:'dist/frontend/browser/index.html'});
            });
            await p.goto('http://primer.test/schedule');
-           await p.fill('[name=riot]','Alex');await p.fill('[name=password]','fixture');await p.click('form button:first-child');
+           await p.fill('[name=riot]','Alex');await p.fill('[name=password]','fixture');await p.click('form button:not([type="button"])');
            await p.waitForSelector('.person');await p.click('button[data-status=available]');await p.waitForSelector('.reset');
            assert.equal(rows[0].my_status,'available');
            await p.screenshot({path:'desktop.png'});
