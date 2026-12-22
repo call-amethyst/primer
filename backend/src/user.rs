@@ -12,12 +12,12 @@ pub struct User {
 
 #[derive(Clone)]
 pub(crate) struct UserRepository {
-    pool: &'static PgPool,
+    pool: PgPool,
 }
 
 impl UserRepository {
     #[must_use]
-    pub const fn new(pool: &'static PgPool) -> Self {
+    pub const fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 
@@ -33,7 +33,7 @@ impl UserRepository {
             riot_name,
             password_hash
         )
-        .execute(self.pool)
+        .execute(&self.pool)
         .await?;
         Ok(())
     }
@@ -44,7 +44,7 @@ impl UserRepository {
             "SELECT id, name, riot_name, password_hash FROM users WHERE id=$1",
             id
         )
-        .fetch_optional(self.pool)
+        .fetch_optional(&self.pool)
         .await?;
         user.ok_or(Error::NotFound)
     }
@@ -54,7 +54,7 @@ impl UserRepository {
             "SELECT id, name, riot_name, password_hash FROM users WHERE riot_name=$1",
             riot_name
         )
-        .fetch_optional(self.pool)
+        .fetch_optional(&self.pool)
         .await?;
         user.ok_or(Error::NotFound)
     }

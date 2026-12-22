@@ -14,12 +14,12 @@ pub(crate) enum RankingUpdateResult {
 
 #[derive(Debug, Clone)]
 pub(crate) struct RankingRepository {
-    pool: &'static PgPool,
+    pool: PgPool,
 }
 
 impl RankingRepository {
     #[must_use]
-    pub(crate) const fn new(pool: &'static PgPool) -> Self {
+    pub(crate) const fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 
@@ -41,7 +41,7 @@ impl RankingRepository {
             &ranking.agent,
             &ranking.rank,
         )
-        .execute(self.pool)
+        .execute(&self.pool)
         .await?;
         Ok(())
     }
@@ -65,7 +65,7 @@ impl RankingRepository {
             &ranking.agent,
             &ranking.rank,
         )
-        .execute(self.pool)
+        .execute(&self.pool)
         .await?;
 
         if result.rows_affected() == 0 {
@@ -96,7 +96,7 @@ impl RankingRepository {
             &ranking.agent,
             &ranking.rank,
         )
-        .fetch_one(self.pool)
+        .fetch_one(&self.pool)
         .await?;
 
         Ok(if result.created {
@@ -122,7 +122,7 @@ impl RankingRepository {
             user_id,
             map,
         )
-        .fetch_all(self.pool)
+        .fetch_all(&self.pool)
         .await
         .map_err(Error::Database)
     }
@@ -147,7 +147,7 @@ impl RankingRepository {
             map,
             agent,
         )
-        .fetch_optional(self.pool)
+        .fetch_optional(&self.pool)
         .await
         .map_err(Error::Database)
     }
@@ -172,7 +172,7 @@ impl RankingRepository {
             map,
             agent,
         )
-        .execute(self.pool)
+        .execute(&self.pool)
         .await?;
 
         if result.rows_affected() > 0 {
@@ -199,7 +199,7 @@ impl RankingRepository {
             user_id,
             map,
         )
-        .execute(self.pool)
+        .execute(&self.pool)
         .await?;
 
         if result.rows_affected() > 0 {

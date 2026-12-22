@@ -27,7 +27,7 @@ pub struct AppState {
     users: UserRepository,
     sessions: SessionRepository,
     rankings: RankingRepository,
-    pool: &'static PgPool,
+    pool: PgPool,
 }
 
 #[tokio::main]
@@ -35,12 +35,11 @@ async fn main() -> Result<()> {
     color_eyre::install()?;
 
     let pool = db::connect().await?;
-    let pool: &'static PgPool = Box::leak(Box::new(pool));
-    sqlx::migrate!("./migrations").run(pool).await?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
     let app_state = AppState {
-        users: UserRepository::new(pool),
-        sessions: SessionRepository::new(pool),
-        rankings: RankingRepository::new(pool),
+        users: UserRepository::new(pool.clone()),
+        sessions: SessionRepository::new(pool.clone()),
+        rankings: RankingRepository::new(pool.clone()),
         pool,
     };
     let auth = OpenApiRouter::new()

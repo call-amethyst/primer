@@ -65,12 +65,12 @@ pub struct Session {
 
 #[derive(Clone)]
 pub(crate) struct SessionRepository {
-    pool: &'static PgPool,
+    pool: PgPool,
 }
 
 impl SessionRepository {
     #[must_use]
-    pub const fn new(pool: &'static PgPool) -> Self {
+    pub const fn new(pool: PgPool) -> Self {
         Self { pool }
     }
 
@@ -96,7 +96,7 @@ impl SessionRepository {
             &tokens.access.hash(),
             &tokens.refresh.hash(),
         )
-        .fetch_one(self.pool)
+        .fetch_one(&self.pool)
         .await?;
         Ok(session)
     }
@@ -113,7 +113,7 @@ impl SessionRepository {
             AND revoked_at IS NULL",
             &token.hash()
         )
-        .fetch_optional(self.pool)
+        .fetch_optional(&self.pool)
         .await?
         .ok_or(Error::NotFound)
     }
@@ -129,7 +129,7 @@ impl SessionRepository {
             ",
             user.id
         )
-        .fetch_all(self.pool)
+        .fetch_all(&self.pool)
         .await?;
         Ok(sessions)
     }

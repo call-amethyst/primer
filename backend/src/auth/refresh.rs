@@ -104,7 +104,7 @@ pub(crate) async fn refresh(
         &tokens.refresh.hash(),
         PgInterval::try_from(Duration::hours(1)).map_err(|_| Error::Internal)?,
     )
-    .fetch_optional(app_state.pool)
+    .fetch_optional(&app_state.pool)
     .await?
     .ok_or(Error::Unauthorized)?;
 
