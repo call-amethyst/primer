@@ -1,0 +1,156 @@
+use axum::{Json, extract::{Path, Query, State}, http::StatusCode};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+use crate::{AppState, access::{active_roles, allows, Permission}, auth::extractor::AuthenticatedUser,
+    crud::Page, error::Error, valorant::Map};
+
+#[derive(Deserialize, Serialize, ToSchema, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(transparent)]
+pub(crate) struct MatchId(pub Uuid);
+
+#[derive(Deserialize, Serialize, ToSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Kind { Scrim, Normal, Playoff, Other }
+
+impl Kind {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Scrim => "scrim",
+            Self::Normal => "normal",
+            Self::Playoff => "playoff",
+            Self::Other => "other",
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct MatchInput {
+    map: Map,
+    kind: Kind,
+    custom_type: Option<String>,
+    opponent: String,
+    played_at: DateTime<Utc>,
+    participants: Vec<Uuid>,
+}
+
+fn valid_label(text: &str) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= 100
+}
+
+impl MatchInput {
+    fn validate(&self) -> Result<(), Error> {
+        let custom = match (self.kind, self.custom_type.as_deref()) {
+            (Kind::Other, Some(label)) => valid_label(label),
+            (Kind::Other, None) | (_, Some(_)) => false,
+            (_, None) => true,
+        };
+        let mut seen = std::collections::HashSet::new();
+        if !custom || !valid_label(&self.opponent) || self.participants.iter().any(|id| !seen.insert(id)) {
+            return Err(Error::BadRequest);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+struct Game {
+    id: Uuid,
+    map: Map,
+    kind: String,
+    custom_type: Option<String>,
+    opponent: String,
+    played_at: DateTime<Utc>,
+    participants: Vec<Uuid>,
+    archived: bool,
+}
+
+async fn require_manager(pool: &PgPool, actor: Uuid) -> Result<(), Error> {
+    if allows(&active_roles(pool, actor).await?, Permission::ManageMatches) {
+        Ok(())
+    } else {
+        Err(Error::Forbidden)
+    }
+}
+
+async fn save(pool: &PgPool, actor: Uuid, id: Option<MatchId>, input: MatchInput) -> Result<Uuid, Error> {
+    require_manager(pool, actor).await?;
+    input.validate()?;
+    let mut tx = pool.begin().await?;
+    let id: Uuid = if let Some(MatchId(id)) = id {
+        sqlx::query_scalar("UPDATE matches SET map=$1,kind=$2,custom_type=$3,opponent=$4,played_at=$5
+            WHERE id=$6 AND NOT archived RETURNING id")
+            .bind(input.map).bind(input.kind.label()).bind(input.custom_type)
+            .bind(input.opponent).bind(input.played_at).bind(id)
+            .fetch_optional(&mut *tx).await?.ok_or(Error::NotFound)?
+    } else {
+        sqlx::query_scalar("INSERT INTO matches(map,kind,custom_type,opponent,played_at)
+            VALUES($1,$2,$3,$4,$5) RETURNING id")
+            .bind(input.map).bind(input.kind.label()).bind(input.custom_type)
+            .bind(input.opponent).bind(input.played_at).fetch_one(&mut *tx).await?
+    };
+    sqlx::query("DELETE FROM match_participants WHERE match_id=$1")
+        .bind(id).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO match_participants(match_id,user_id) SELECT $1,unnest($2::uuid[])")
+        .bind(id).bind(input.participants).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+async fn games(pool: &PgPool, id: Option<Uuid>, page: Page) -> Result<Vec<Game>, Error> {
+    page.validate()?;
+    Ok(sqlx::query_as("SELECT m.id,m.map,m.kind,m.custom_type,m.opponent,m.played_at,m.archived,
+        ARRAY(SELECT p.user_id FROM match_participants p WHERE p.match_id=m.id ORDER BY p.user_id) AS participants
+        FROM matches m WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id=$1 END
+        ORDER BY played_at DESC,id LIMIT $2 OFFSET $3")
+        .bind(id).bind(page.limit).bind(page.offset).fetch_all(pool).await?)
+}
+
+#[utoipa::path(get, path="/matches", responses((status=200,description="Active matches",body=Vec<Game>)))]
+async fn list(_: AuthenticatedUser, State(state): State<AppState>, Query(page): Query<Page>)
+    -> Result<Json<Vec<Game>>, Error> {
+    Ok(Json(games(&state.pool, None, page).await?))
+}
+
+#[utoipa::path(get, path="/matches/{id}", params(("id"=Uuid, Path, description="Match")),
+    responses((status=200,description="Match",body=Game)))]
+async fn get(_: AuthenticatedUser, State(state): State<AppState>, Path(MatchId(id)): Path<MatchId>)
+    -> Result<Json<Game>, Error> {
+    games(&state.pool, Some(id), Page { limit: 1, offset: 0 }).await?
+        .pop().map(Json).ok_or(Error::NotFound)
+}
+
+#[utoipa::path(post, path="/matches", request_body=MatchInput,
+    responses((status=201,description="Match ID",body=Uuid)))]
+async fn create(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>,
+    Json(input): Json<MatchInput>) -> Result<(StatusCode, Json<Uuid>), Error> {
+    Ok((StatusCode::CREATED, Json(save(&state.pool, actor.id, None, input).await?)))
+}
+
+#[utoipa::path(put, path="/matches/{id}", request_body=MatchInput, params(("id"=Uuid, Path, description="Match")),
+    responses((status=204,description="Match and participants replaced")))]
+async fn replace(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>,
+    Path(id): Path<MatchId>, Json(input): Json<MatchInput>) -> Result<StatusCode, Error> {
+    save(&state.pool, actor.id, Some(id), input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(delete, path="/matches/{id}", params(("id"=Uuid, Path, description="Match")),
+    responses((status=204,description="Match archived")))]
+async fn archive(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>,
+    Path(MatchId(id)): Path<MatchId>) -> Result<StatusCode, Error> {
+    require_manager(&state.pool, actor.id).await?;
+    sqlx::query("UPDATE matches SET archived=true WHERE id=$1 RETURNING id")
+        .bind(id).fetch_optional(&state.pool).await?.ok_or(Error::NotFound)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new().routes(routes!(list)).routes(routes!(get))
+        .routes(routes!(create)).routes(routes!(replace)).routes(routes!(archive))
+}

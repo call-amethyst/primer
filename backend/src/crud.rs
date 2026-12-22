@@ -109,3 +109,13 @@ macro_rules! owned_crud_routes {
 }
 
 pub(crate) use owned_crud_routes;
+
+impl Page {
+    pub(crate) fn validate(&self) -> Result<(), crate::error::Error> {
+        if (1..=100).contains(&self.limit) && self.offset >= 0 {
+            Ok(())
+        } else {
+            Err(crate::error::Error::BadRequest)
+        }
+    }
+}
