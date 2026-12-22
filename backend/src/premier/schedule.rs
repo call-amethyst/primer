@@ -69,8 +69,12 @@ mod tests {
         let now = Utc::now();
         let window = Window {
             event: Uuid::new_v4(),
-            starts: now.checked_add_days(chrono::Days::new(1)).expect("future date"),
-            ends: now.checked_add_days(chrono::Days::new(2)).expect("future date"),
+            starts: now
+                .checked_add_days(chrono::Days::new(1))
+                .expect("future date"),
+            ends: now
+                .checked_add_days(chrono::Days::new(2))
+                .expect("future date"),
             kind: WindowKind::Practice,
             map: None,
         };

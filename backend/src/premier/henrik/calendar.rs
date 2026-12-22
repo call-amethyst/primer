@@ -105,9 +105,10 @@ fn windows(
         if events.len() != definitions.len() {
             return Err(SyncError::Format);
         }
-        for slot in slots.into_iter().filter(|slot| {
-            slot.starts_at > now && slot.conference.eq_ignore_ascii_case(conference)
-        }) {
+        for slot in slots
+            .into_iter()
+            .filter(|slot| slot.starts_at > now && slot.conference.eq_ignore_ascii_case(conference))
+        {
             let event = events.get(&slot.event_id).ok_or(SyncError::Format)?;
             let Some(kind) = event.kind.kind() else {
                 continue;
@@ -143,7 +144,9 @@ mod tests {
     fn incomplete_snapshot_cannot_cancel_windows() {
         let now = Utc::now();
         let season = Season {
-            ends_at: now.checked_add_days(chrono::Days::new(1)).expect("future date"),
+            ends_at: now
+                .checked_add_days(chrono::Days::new(1))
+                .expect("future date"),
             events: Some(Vec::new()),
             scheduled_events: None,
         };
@@ -155,12 +158,17 @@ mod tests {
         let id = Uuid::new_v4();
         let team: Team = serde_json::from_value(json!({
             "id": id, "placement": {"conference": "EU_WEST"}
-        })).expect("team");
+        }))
+        .expect("team");
         assert!(team.conference(Uuid::new_v4()).is_err());
         let conference = team.conference(id).expect("our team");
         let now = Utc::now();
-        let later = now.checked_add_days(chrono::Days::new(1)).expect("future date");
-        let end = now.checked_add_days(chrono::Days::new(2)).expect("future date");
+        let later = now
+            .checked_add_days(chrono::Days::new(1))
+            .expect("future date");
+        let end = now
+            .checked_add_days(chrono::Days::new(2))
+            .expect("future date");
         for (label, kind) in [
             ("SCRIM", WindowKind::Practice),
             ("PRACTICE", WindowKind::Practice),
@@ -168,9 +176,11 @@ mod tests {
             ("TOURNAMENT", WindowKind::Playoff),
         ] {
             let event = Uuid::new_v4();
-            let slot = |name: &str, start| json!({
-                "conference":name,"event_id":event,"starts_at":start,"ends_at":end
-            });
+            let slot = |name: &str, start| {
+                json!({
+                    "conference":name,"event_id":event,"starts_at":start,"ends_at":end
+                })
+            };
             let body = json!({"status":200,"data":[{
                 "ends_at":end,
                 "events":[{"id":event,"type":label,"map_selection":{"maps":[{"name":"Bind"}]}}],
