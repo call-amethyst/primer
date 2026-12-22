@@ -17,6 +17,7 @@ const fn default_limit() -> i64 {
 /// Generate only the conventional HTTP endpoints. Validation hooks run
 /// before persistence; database invariants still belong in the repository
 /// or database. For multi-step atomic operations, use a custom handler.
+#[allow(unused_macros)]
 macro_rules! owned_crud_routes {
     (
         model: $model:ident,
@@ -108,6 +109,7 @@ macro_rules! owned_crud_routes {
     };
 }
 
+#[allow(unused_imports)]
 pub(crate) use owned_crud_routes;
 
 impl Page {
