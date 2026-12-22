@@ -88,10 +88,10 @@ async fn get_comment(
         game.0,
         id,
     )
-        .fetch_optional(&state.pool)
-        .await?
-        .map(Json)
-        .ok_or(Error::NotFound)
+    .fetch_optional(&state.pool)
+    .await?
+    .map(Json)
+    .ok_or(Error::NotFound)
 }
 
 #[utoipa::path(post, path = "/matches/{match_id}/comments", request_body = Content,
