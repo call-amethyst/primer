@@ -43,7 +43,7 @@ export class Api {
     return this.team()?.teammates.find(m => m.id === id)?.name ?? id;
   }
 
-  private async request<T>(url: string, method: string, body?: unknown, session?: Session): Promise<T> {
+  private async request(url: string, method: string, body?: unknown, session?: Session): Promise<Response> {
     const headers = new Headers();
     if (session) headers.set('Authorization', 'Bearer ' + session.access_token);
     if (body !== undefined) headers.set('Content-Type', 'application/json');
@@ -55,17 +55,21 @@ export class Api {
       this.log.update(rows => [method + ' ' + path + ' · ' + response.status, ...rows.slice(0, 39)]);
     }
     if (!response.ok) throw new ApiError(response.status);
-    const text = await response.text();
-    return text ? JSON.parse(text) : undefined;
+    return response;
   }
 
-  register(data: { invitation: string; name: string; riot_name: string; password: string }) {
-    return this.request<void>('/api/auth/register', 'POST', data);
+  private async json<T>(response: Response): Promise<T> {
+    if (response.status === 204) throw new Error('Die API hat keine Daten zurückgegeben.');
+    return response.json();
+  }
+
+  async register(data: { invitation: string; name: string; riot_name: string; password: string }) {
+    await this.request('/api/auth/register', 'POST', data);
   }
 
   async login(riot_name: string, password: string) {
-    const session = await this.request<Session>('/api/auth/login', 'POST', { riot_name, password });
-    const team = await this.request<Team>('/api/v1/team', 'GET', undefined, session);
+    const session = await this.json<Session>(await this.request('/api/auth/login', 'POST', { riot_name, password }));
+    const team = await this.json<Team>(await this.request('/api/v1/team', 'GET', undefined, session));
     this.generation++;
     this.session = session;
     this.log.set([]);
@@ -84,7 +88,7 @@ export class Api {
   private async rotate(previous: Session) {
     const { user_id, refresh_token } = previous;
     try {
-      const next = await this.request<Session>('/api/auth/refresh', 'POST', { user_id, refresh_token });
+      const next = await this.json<Session>(await this.request('/api/auth/refresh', 'POST', { user_id, refresh_token }));
       if (this.session !== previous) throw new ApiError(401);
       this.session = next;
     } catch (error) {
@@ -94,11 +98,19 @@ export class Api {
   }
 
   async call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+    return this.json<T>(await this.authorized(path, method, body));
+  }
+
+  async command(path: string, method: 'PUT' | 'DELETE', body?: unknown): Promise<void> {
+    await this.authorized(path, method, body);
+  }
+
+  private async authorized(path: string, method: string, body?: unknown): Promise<Response> {
     const generation = this.generation;
     const session = this.session;
     if (!session) throw new ApiError(401);
     const send = async (s: Session) => {
-      const result = await this.request<T>('/api/v1' + path, method, body, s);
+      const result = await this.request('/api/v1' + path, method, body, s);
       if (this.generation !== generation) throw new ApiError(401);
       return result;
     };

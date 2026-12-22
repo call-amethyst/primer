@@ -71,8 +71,8 @@ export class Rankings {
     this.error.set('');
     try {
       const path = '/users/me/' + this.map() + '/rankings/' + encodeURIComponent(agent);
-      if (rank) await this.api.call(path, 'PUT', { rank });
-      else await this.api.call(path, 'DELETE');
+      if (rank) await this.api.command(path, 'PUT', { rank });
+      else await this.api.command(path, 'DELETE');
       this.values.update(old => ({ ...old, [agent]: rank }));
     } catch (e) {
       this.error.set((e as Error).message);

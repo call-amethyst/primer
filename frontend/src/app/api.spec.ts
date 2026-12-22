@@ -24,6 +24,21 @@ describe('team API', () => {
     expect(api.log()).toEqual(diagnostics ? ['POST /api/v1/matches/:id/comments · 200'] : []);
   });
 
+  it('handles empty writes without treating a missing JSON result as a value', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json(session))
+      .mockResolvedValueOnce(Response.json({ id }))
+      .mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+    vi.stubGlobal('fetch', fetch);
+    const api = TestBed.inject(Api);
+    await api.register({ invitation: 'invite', name: 'player', riot_name: 'name', password: 'test' });
+    await api.login('name', 'test');
+    await expect(api.command('/matches/' + id, 'PUT', {})).resolves.toBeUndefined();
+    await expect(api.command('/matches/' + id, 'DELETE')).resolves.toBeUndefined();
+    await expect(api.call<string[]>('/maps')).rejects.toThrow();
+  });
+
   it('shares token rotation across concurrent requests', async () => {
     const fetch = vi.fn(async (url: string, init: RequestInit) => {
       if (url.endsWith('/login')) return Response.json(session);

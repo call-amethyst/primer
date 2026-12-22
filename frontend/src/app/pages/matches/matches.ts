@@ -110,17 +110,18 @@ export class Matches {
         ...draft, opponent: draft.opponent.trim(), played_at: new Date(draft.played_at).toISOString(),
         custom_type: draft.kind === 'other' ? draft.custom_type?.trim() : null,
       };
-      const id = this.editing;
-      const created = await this.api.call<string>('/matches' + (id ? '/' + id : ''), id ? 'PUT' : 'POST', input);
+      let id = this.editing;
+      if (id) await this.api.command('/matches/' + id, 'PUT', input);
+      else id = await this.api.call<string>('/matches', 'POST', input);
       this.draft.set(null);
-      await this.reload(id || created);
+      await this.reload(id);
     });
   }
 
   archive(game: Game) {
     if (!confirm('Match archivieren? Es bleibt per ID lesbar.')) return;
     return this.run(async () => {
-      await this.api.call('/matches/' + game.id, 'DELETE');
+      await this.api.command('/matches/' + game.id, 'DELETE');
       await this.reload(game.id);
     });
   }
@@ -144,7 +145,7 @@ export class Matches {
   remove(game: Game, comment: Comment) {
     if (!confirm('Kommentar löschen?')) return;
     return this.run(async () => {
-      await this.api.call('/matches/' + game.id + '/comments/' + comment.id, 'DELETE');
+      await this.api.command('/matches/' + game.id + '/comments/' + comment.id, 'DELETE');
       if (this.commentId === comment.id) this.compose();
       this.comments.update(items => items.filter(c => c.id !== comment.id));
     });

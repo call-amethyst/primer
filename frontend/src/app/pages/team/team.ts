@@ -57,7 +57,7 @@ export class TeamPage {
     if (!confirm('Zugriff ändern? Offene Einladungen dieses Mitglieds werden ungültig.')) return;
     return this.run(member.id, async () => {
       const { enabled, roles } = member;
-      await this.api.call('/users/' + member.id + '/access', 'PUT', { enabled, roles });
+      await this.api.command('/users/' + member.id + '/access', 'PUT', { enabled, roles });
       if (member.id === this.api.team()?.id) this.api.logout();
       else this.message.set('Zugriff gespeichert.');
     });
