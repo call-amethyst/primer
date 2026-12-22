@@ -28,17 +28,6 @@ jobs:
         continue-on-error: true
       - run: |
           for f in migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
-          rm -f .sqlx/query-*.json
-          mkdir -p .sqlx
-          SQLX_OFFLINE_DIR="$PWD/.sqlx" cargo check --workspace --all-targets --locked
-      - run: SQLX_OFFLINE=true cargo clippy --workspace --all-targets --locked
+      - run: SQLX_OFFLINE=true cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: SQLX_OFFLINE=true cargo test --workspace --locked
         if: success() || failure()
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: backend-check
-          include-hidden-files: true
-          path: |
-            backend/Cargo.lock
-            backend/.sqlx/*.json

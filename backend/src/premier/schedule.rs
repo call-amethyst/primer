@@ -69,8 +69,8 @@ mod tests {
         let now = Utc::now();
         let window = Window {
             event: Uuid::new_v4(),
-            starts: now + chrono::Duration::days(1),
-            ends: now + chrono::Duration::days(2),
+            starts: now.checked_add_days(chrono::Days::new(1)).expect("future date"),
+            ends: now.checked_add_days(chrono::Days::new(2)).expect("future date"),
             kind: WindowKind::Practice,
             map: None,
         };
@@ -85,12 +85,20 @@ mod tests {
         )
         .fetch_one(&pool)
         .await?;
-        sqlx::query!("INSERT INTO attendance(window_id,user_id,status) VALUES($1,$2,'available')", id, user)
-            .execute(&pool)
-            .await?;
+        sqlx::query!(
+            "INSERT INTO attendance(window_id,user_id,status) VALUES($1,$2,'available')",
+            id,
+            user
+        )
+        .execute(&pool)
+        .await?;
         replace(&pool, team, windows).await?;
         replace(&pool, team, &[]).await?;
-        assert!(!sqlx::query_scalar!("SELECT active FROM premier_windows").fetch_one(&pool).await?);
+        assert!(
+            !sqlx::query_scalar!("SELECT active FROM premier_windows")
+                .fetch_one(&pool)
+                .await?
+        );
         replace(&pool, team, windows).await?;
         let rows = sqlx::query_scalar!(
             "SELECT a.status FROM attendance a JOIN upcoming_events e ON a.event_id=e.id"

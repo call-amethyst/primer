@@ -11,7 +11,9 @@ use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
-use crate::{AppState, auth::extractor::AuthenticatedUser, crud::Page, error::Error, valorant::Map};
+use crate::{
+    AppState, auth::extractor::AuthenticatedUser, crud::Page, error::Error, valorant::Map,
+};
 
 #[derive(Deserialize, Serialize, ToSchema, sqlx::Type, strum::AsRefStr, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -143,9 +145,13 @@ async fn save(
         .execute(&mut *tx)
         .await?;
     } else {
-        sqlx::query!("DELETE FROM attendance WHERE event_id=$1 AND user_id=$2", id, user)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query!(
+            "DELETE FROM attendance WHERE event_id=$1 AND user_id=$2",
+            id,
+            user
+        )
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
@@ -206,7 +212,8 @@ mod tests {
         sqlx::query!(
             "INSERT INTO users(id,name,riot_name,password_hash,enabled)
              VALUES($1,'A','A','test',true),($2,'B','B','test',true)",
-            a, b,
+            a,
+            b,
         )
         .execute(&pool)
         .await?;
@@ -219,23 +226,41 @@ mod tests {
         save(&pool, id, a, Some(Status::Available)).await?;
         save(&pool, id, b, Some(Status::Unavailable)).await?;
         save(&pool, id, a, Some(Status::Unknown)).await?;
-        let page = Query(Page { limit: 10, offset: 0 });
+        let page = Query(Page {
+            limit: 10,
+            offset: 0,
+        });
         let Json(events) = schedule(actor(a), State(state.clone()), page).await?;
         assert_eq!(events.len(), 1);
-        assert_eq!(events.first().and_then(|e| e.my_status.as_ref()), Some(&Status::Unknown));
+        assert_eq!(
+            events.first().and_then(|e| e.my_status.as_ref()),
+            Some(&Status::Unknown)
+        );
         clear(actor(a), State(state.clone()), Path(id)).await?;
         let Json(team) = responses(actor(b), State(state), Path(id)).await?;
         assert_eq!(team.len(), 2);
         assert!(team.iter().any(|r| r.user_id == a && r.status.is_none()));
-        assert!(team.iter().any(|r| r.user_id == b && r.status == Some(Status::Unavailable)));
+        assert!(
+            team.iter()
+                .any(|r| r.user_id == b && r.status == Some(Status::Unavailable))
+        );
         sqlx::query!("UPDATE matches SET archived=true WHERE id=$1", id)
             .execute(&pool)
             .await?;
-        assert!(matches!(save(&pool, id, b, None).await, Err(Error::NotFound)));
-        sqlx::query!("UPDATE matches SET archived=false,played_at=now() WHERE id=$1", id)
-            .execute(&pool)
-            .await?;
-        assert!(matches!(save(&pool, id, a, Some(Status::Available)).await, Err(Error::NotFound)));
+        assert!(matches!(
+            save(&pool, id, b, None).await,
+            Err(Error::NotFound)
+        ));
+        sqlx::query!(
+            "UPDATE matches SET archived=false,played_at=now() WHERE id=$1",
+            id
+        )
+        .execute(&pool)
+        .await?;
+        assert!(matches!(
+            save(&pool, id, a, Some(Status::Available)).await,
+            Err(Error::NotFound)
+        ));
         Ok(())
     }
 }

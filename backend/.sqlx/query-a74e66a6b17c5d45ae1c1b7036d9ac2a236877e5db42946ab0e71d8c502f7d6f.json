@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO matches(kind,map,opponent,played_at)\n             VALUES('scrim','BIND','Visitors',now()+interval '1 day') RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a74e66a6b17c5d45ae1c1b7036d9ac2a236877e5db42946ab0e71d8c502f7d6f"
+}

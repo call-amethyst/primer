@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE premier_windows SET active=false\n         WHERE active AND starts_at>now() AND NOT (id=ANY($1::uuid[]))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7db833a8d72c56b85d0df4f78addd6c13d7284b38567beecf4c8bd4f7774f28a"
+}
