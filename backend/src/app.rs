@@ -20,19 +20,23 @@ use crate::{
     user::UserRepository,
 };
 
-/// Construct the application independently of the listener, for tests and embedding.
-#[must_use]
-pub fn build_app(pool: PgPool) -> Router {
+pub(crate) fn app_state(pool: PgPool) -> AppState {
     let auth = AuthService::new(
         UserRepository::new(pool.clone()),
         SessionRepository::new(pool.clone()),
     );
     let rankings = RankingRepository::new(pool.clone());
-    let app_state = AppState {
+    AppState {
         auth,
         rankings,
         pool,
-    };
+    }
+}
+
+/// Construct the application independently of the listener, for tests and embedding.
+#[must_use]
+pub fn build_app(pool: PgPool) -> Router {
+    let app_state = app_state(pool);
     let auth = OpenApiRouter::new()
         .routes(routes!(login))
         .routes(routes!(register))
@@ -42,7 +46,7 @@ pub fn build_app(pool: PgPool) -> Router {
         .merge(crate::access::router())
         .merge(crate::matches::router())
         .merge(ranking::get_router())
-        .merge(crate::notes::router())
+        .merge(crate::comments::router())
         .routes(routes!(hello));
 
     let app = OpenApiRouter::with_openapi(ApiDoc::openapi())

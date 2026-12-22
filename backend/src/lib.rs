@@ -8,7 +8,7 @@ pub mod user;
 pub mod app;
 pub mod access;
 mod crud;
-mod notes;
+mod comments;
 
 use crate::{auth::service::AuthService, ranking::rankings::RankingRepository};
 use sqlx::PgPool;
