@@ -34,7 +34,6 @@ pub(crate) fn app_state(pool: PgPool) -> AppState {
 }
 
 /// Construct the application independently of the listener, for tests and embedding.
-#[must_use]
 pub fn build_app(pool: PgPool) -> Router {
     let app_state = app_state(pool);
     let auth = OpenApiRouter::new()

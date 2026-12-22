@@ -35,8 +35,8 @@ is empty. Manual matches, scrims and comments work without an API key.
 
 4. Run `docker compose up -d --build api` and `docker compose logs -f api`.
    The API runs migrations automatically. Use one worker-enabled instance.
-   Outside Docker, export the same environment variables and install curl
-   with HTTPS support. Restart the API after changing settings.
+   Outside Docker, export the same environment variables. Restart the API
+   after changing settings. The worker reuses a single HTTPS client.
 5. With a valid bearer token, call `GET /api/v1/matches`. Check the
    `rounds_for` and `rounds_against` fields, then use the Primer UUID in
    `GET /api/v1/matches/{id}` for the scoreboard. Each row includes the
@@ -77,6 +77,8 @@ New links apply to future imports. Existing scoreboards are snapshots.
   propagate into Primer. Removing the team ID stops future imports.
 - The provider boundary lives in backend/src/premier/mod.rs. Only henrik.rs
   handles HenrikDev routes, response envelopes and JSON field names.
+  The HTTP client rejects redirects, times out after 25 seconds and limits
+  the response to 16 MiB. The database queries live in repository.rs.
 - With a disposable PostgreSQL DATABASE_URL, run
   `cd backend && SQLX_OFFLINE=true cargo test --locked premier` for fixture
   and transactional tests. These tests do not call HenrikDev.

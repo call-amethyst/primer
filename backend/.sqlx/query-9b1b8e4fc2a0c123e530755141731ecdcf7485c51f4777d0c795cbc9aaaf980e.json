@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO match_participants(match_id,user_id) SELECT $1,unnest($2::uuid[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b1b8e4fc2a0c123e530755141731ecdcf7485c51f4777d0c795cbc9aaaf980e"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users(id,name,riot_name,password_hash,roles,enabled)\n            VALUES($1,'Admin','Test','fixture',ARRAY['admin'],true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ecd3495b6be1619d30ac1a763efa6624982e3975c69de5818063424aef9fdc58"
+}

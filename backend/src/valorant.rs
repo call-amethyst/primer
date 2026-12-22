@@ -88,8 +88,7 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn ranks_round_trip_through_postgres(pool: PgPool) -> Result<(), sqlx::Error> {
         for rank in Rank::iter() {
-            let stored: Rank = sqlx::query_scalar("SELECT $1::agent_rank")
-                .bind(rank)
+            let stored: Rank = sqlx::query_scalar!(r#"SELECT $1::agent_rank AS "rank!""#, rank)
                 .fetch_one(&pool)
                 .await?;
             assert_eq!(stored, rank);

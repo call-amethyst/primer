@@ -1,0 +1,166 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.map, m.kind, m.custom_type, m.opponent, m.played_at,\n                  m.archived, m.rounds_for, m.rounds_against, m.duration_ms,\n                  ARRAY(SELECT p.user_id FROM match_participants p\n                        WHERE p.match_id = m.id ORDER BY p.user_id) AS \"participants!\"\n           FROM matches m\n           WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id = $1 END\n           ORDER BY played_at DESC, id LIMIT $2 OFFSET $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "map",
+        "type_info": {
+          "Custom": {
+            "name": "game_map",
+            "kind": {
+              "Enum": [
+                "BIND",
+                "HAVEN",
+                "SPLIT",
+                "ASCENT",
+                "ICEBOX",
+                "BREEZE",
+                "FRACTURE",
+                "PEARL",
+                "LOTUS",
+                "SUNSET",
+                "ABYSS",
+                "CORRODE",
+                "SUMMIT"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "map"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "custom_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "custom_type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "opponent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "opponent"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "played_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "played_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "archived"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "rounds_for",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "rounds_for"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "rounds_against",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "rounds_against"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "duration_ms",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "participants!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "1313f46dd17f04c472aa92da7fdc052f018c76f9ca9947af63a1a5399ec8ca2c"
+}

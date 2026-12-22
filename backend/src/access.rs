@@ -40,11 +40,13 @@ pub fn allows(roles: &[String], permission: Permission) -> bool {
 }
 
 pub(crate) async fn active_roles(pool: &PgPool, id: Uuid) -> Result<Vec<String>, Error> {
-    sqlx::query_scalar("SELECT roles::text[] FROM users WHERE id = $1 AND enabled")
-        .bind(id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(Error::Unauthorized)
+    sqlx::query_scalar!(
+        r#"SELECT roles::text[] AS "roles!" FROM users WHERE id = $1 AND enabled"#,
+        id,
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(Error::Unauthorized)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -88,15 +90,16 @@ fn validate(roles: &[String]) -> Result<(), Error> {
 // checking the actor and counting admins, including concurrent self-demotions.
 async fn admin(pool: &PgPool, id: Uuid) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, Error> {
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(81823001)")
-        .execute(&mut *tx)
+    sqlx::query!("SELECT 1 AS locked FROM pg_advisory_xact_lock(81823001)")
+        .fetch_one(&mut *tx)
         .await?;
-    let roles: Vec<String> =
-        sqlx::query_scalar("SELECT roles::text[] FROM users WHERE enabled AND id=$1")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Forbidden)?;
+    let roles: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT roles::text[] AS "roles!" FROM users WHERE id = $1 AND enabled"#,
+        id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(Error::Forbidden)?;
     if !allows(&roles, Permission::Administer) {
         return Err(Error::Forbidden);
     }
@@ -113,12 +116,14 @@ async fn invite(
     validate(&input.roles)?;
     let mut tx = admin(&state.pool, actor.id).await?;
     let token = Token::random();
-    sqlx::query("INSERT INTO invitations(token_hash,roles,issued_by) VALUES ($1,$2::text[],$3)")
-        .bind(token.hash().to_vec())
-        .bind(input.roles)
-        .bind(actor.id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query!(
+        "INSERT INTO invitations(token_hash,roles,issued_by) VALUES ($1,$2::text[],$3)",
+        &token.hash(),
+        &input.roles,
+        actor.id,
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(token.base_64())))
 }
@@ -129,23 +134,15 @@ async fn members(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Member>>, Error> {
     let mut tx = admin(&state.pool, actor.id).await?;
-    let rows = sqlx::query_as::<_, (Uuid, String, String, Vec<String>, bool)>(
-        "SELECT id,name,riot_name,roles::text[],enabled FROM users ORDER BY name,id",
+    let rows = sqlx::query_as!(
+        Member,
+        r#"SELECT id, name, riot_name, roles::text[] AS "roles!", enabled
+           FROM users ORDER BY name, id"#,
     )
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(
-        rows.into_iter()
-            .map(|(id, name, riot_name, roles, enabled)| Member {
-                id,
-                name,
-                riot_name,
-                roles,
-                enabled,
-            })
-            .collect(),
-    ))
+    Ok(Json(rows))
 }
 
 #[utoipa::path(put, path="/users/{id}/access", request_body=Access,
@@ -159,17 +156,21 @@ async fn set_access(
 ) -> Result<StatusCode, Error> {
     validate(&input.roles)?;
     let mut tx = admin(&state.pool, actor.id).await?;
-    let changed = sqlx::query("UPDATE users SET enabled=$2, roles=$3::text[] WHERE id=$1")
-        .bind(id)
-        .bind(input.enabled)
-        .bind(input.roles)
-        .execute(&mut *tx)
-        .await?;
+    let changed = sqlx::query!(
+        "UPDATE users SET enabled=$2, roles=$3::text[] WHERE id=$1",
+        id,
+        input.enabled,
+        &input.roles,
+    )
+    .execute(&mut *tx)
+    .await?;
     if changed.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
-    let remaining: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT FROM users WHERE enabled AND 'admin'=ANY(roles::text[]))",
+    let remaining: bool = sqlx::query_scalar!(
+        r#"SELECT EXISTS(
+            SELECT 1 FROM users WHERE enabled AND 'admin' = ANY(roles::text[])
+        ) AS "remaining!""#,
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -177,20 +178,21 @@ async fn set_access(
         return Err(Error::Conflict);
     }
     if !input.enabled {
-        sqlx::query("UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query!(
+            "UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",
+            id,
+        )
+        .execute(&mut *tx)
+        .await?;
     }
-    sqlx::query("DELETE FROM invitations WHERE issued_by=$1")
-        .bind(id)
+    sqlx::query!("DELETE FROM invitations WHERE issued_by=$1", id)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Serialize, ToSchema)]
 struct Teammate {
     id: Uuid,
     name: String,
@@ -200,11 +202,17 @@ struct Teammate {
 struct TeamContext {
     id: Uuid,
     name: String,
+    #[serde(flatten)]
+    permissions: Permissions,
+    diagnostics: bool,
+    teammates: Vec<Teammate>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Permissions {
     admin: bool,
     manage_matches: bool,
     moderate: bool,
-    diagnostics: bool,
-    teammates: Vec<Teammate>,
 }
 
 fn developer(id: Uuid, configured: &str) -> bool {
@@ -223,13 +231,18 @@ async fn team_context(
     Ok(Json(TeamContext {
         id: user.id,
         name: user.name,
-        admin: allows(&roles, Permission::Administer),
-        manage_matches: allows(&roles, Permission::ManageMatches),
-        moderate: allows(&roles, Permission::Moderate),
+        permissions: Permissions {
+            admin: allows(&roles, Permission::Administer),
+            manage_matches: allows(&roles, Permission::ManageMatches),
+            moderate: allows(&roles, Permission::Moderate),
+        },
         diagnostics: developer(user.id, &developers),
-        teammates: sqlx::query_as("SELECT id, name FROM users WHERE enabled ORDER BY name, id")
-            .fetch_all(&state.pool)
-            .await?,
+        teammates: sqlx::query_as!(
+            Teammate,
+            "SELECT id, name FROM users WHERE enabled ORDER BY name, id",
+        )
+        .fetch_all(&state.pool)
+        .await?,
     }))
 }
 
@@ -293,11 +306,11 @@ mod database_tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn last_admin_is_preserved(pool: PgPool) -> Result<(), Error> {
         let id = Uuid::new_v4();
-        sqlx::query(
+        sqlx::query!(
             "INSERT INTO users(id,name,riot_name,password_hash,roles,enabled)
             VALUES($1,'Admin','Test','fixture',ARRAY['admin'],true)",
+            id,
         )
-        .bind(id)
         .execute(&pool)
         .await?;
         let state = AppState {
@@ -333,11 +346,13 @@ mod database_tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn invitation_consumption_rolls_back_on_duplicate(pool: PgPool) -> Result<(), Error> {
         let digest = vec![1_u8; 32];
-        sqlx::query("INSERT INTO invitations(token_hash,roles) VALUES($1,ARRAY['player'])")
-            .bind(&digest)
-            .execute(&pool)
-            .await?;
-        sqlx::query(
+        sqlx::query!(
+            "INSERT INTO invitations(token_hash,roles) VALUES($1,ARRAY['player'])",
+            &digest,
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
             "INSERT INTO users(name,riot_name,password_hash) VALUES('taken','taken','fixture')",
         )
         .execute(&pool)

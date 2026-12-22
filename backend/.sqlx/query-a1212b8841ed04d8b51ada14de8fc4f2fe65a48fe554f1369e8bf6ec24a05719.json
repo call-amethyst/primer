@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM match_participants WHERE match_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1212b8841ed04d8b51ada14de8fc4f2fe65a48fe554f1369e8bf6ec24a05719"
+}

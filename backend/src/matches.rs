@@ -76,7 +76,7 @@ impl MatchInput {
     }
 }
 
-#[derive(Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Serialize, ToSchema)]
 struct Game {
     id: Uuid,
     map: Map,
@@ -89,12 +89,17 @@ struct Game {
     rounds_for: Option<i32>,
     rounds_against: Option<i32>,
     duration_ms: Option<i64>,
-    #[sqlx(skip)]
-    scoreboard: Vec<Score>,
 }
 
-#[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct Score {
+#[derive(Serialize, ToSchema)]
+struct GameDetails {
+    #[serde(flatten)]
+    game: Game,
+    scoreboard: Vec<PlayerStats>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PlayerStats {
     ours: bool,
     user_id: Option<Uuid>,
     agent: String,
@@ -123,72 +128,92 @@ async fn save(
     input.validate()?;
     let mut tx = pool.begin().await?;
     let id: Uuid = if let Some(MatchId(id)) = id {
-        sqlx::query_scalar(
+        sqlx::query_scalar!(
             "UPDATE matches SET map=$1,kind=$2,custom_type=$3,opponent=$4,played_at=$5
             WHERE id=$6 AND NOT archived AND premier_team_id IS NULL RETURNING id",
+            input.map,
+            input.kind.label(),
+            input.custom_type,
+            input.opponent,
+            input.played_at,
+            id,
         )
-        .bind(input.map)
-        .bind(input.kind.label())
-        .bind(input.custom_type)
-        .bind(input.opponent)
-        .bind(input.played_at)
-        .bind(id)
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Error::NotFound)?
     } else {
-        sqlx::query_scalar(
+        sqlx::query_scalar!(
             "INSERT INTO matches(map,kind,custom_type,opponent,played_at)
             VALUES($1,$2,$3,$4,$5) RETURNING id",
+            input.map,
+            input.kind.label(),
+            input.custom_type,
+            input.opponent,
+            input.played_at,
         )
-        .bind(input.map)
-        .bind(input.kind.label())
-        .bind(input.custom_type)
-        .bind(input.opponent)
-        .bind(input.played_at)
         .fetch_one(&mut *tx)
         .await?
     };
-    sqlx::query("DELETE FROM match_participants WHERE match_id=$1")
-        .bind(id)
+    sqlx::query!("DELETE FROM match_participants WHERE match_id=$1", id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO match_participants(match_id,user_id) SELECT $1,unnest($2::uuid[])")
-        .bind(id)
-        .bind(input.participants)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query!(
+        "INSERT INTO match_participants(match_id,user_id) SELECT $1,unnest($2::uuid[])",
+        id,
+        &input.participants,
+    )
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(id)
 }
 
 async fn games(pool: &PgPool, id: Option<Uuid>, page: Page) -> Result<Vec<Game>, Error> {
     page.validate()?;
-    Ok(sqlx::query_as("SELECT m.id,m.map,m.kind,m.custom_type,m.opponent,m.played_at,m.archived,
-        m.rounds_for,m.rounds_against,m.duration_ms,
-        ARRAY(SELECT p.user_id FROM match_participants p WHERE p.match_id=m.id ORDER BY p.user_id) AS participants
-        FROM matches m WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id=$1 END
-        ORDER BY played_at DESC,id LIMIT $2 OFFSET $3")
-        .bind(id).bind(page.limit).bind(page.offset).fetch_all(pool).await?)
+    let rows = sqlx::query_as!(
+        Game,
+        r#"SELECT m.id, m.map, m.kind, m.custom_type, m.opponent, m.played_at,
+                  m.archived, m.rounds_for, m.rounds_against, m.duration_ms,
+                  ARRAY(SELECT p.user_id FROM match_participants p
+                        WHERE p.match_id = m.id ORDER BY p.user_id) AS "participants!"
+           FROM matches m
+           WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id = $1 END
+           ORDER BY played_at DESC, id LIMIT $2 OFFSET $3"#,
+        id,
+        page.limit,
+        page.offset,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }
 
-#[utoipa::path(get, path="/matches", responses((status=200,description="Active matches",body=Vec<Game>)))]
+#[utoipa::path(get, path="/matches", responses((status=200,description="Active matches",body=Vec<GameDetails>)))]
 async fn list(
     _actor: AuthenticatedUser,
     State(state): State<AppState>,
     Query(page): Query<Page>,
-) -> Result<Json<Vec<Game>>, Error> {
-    Ok(Json(games(&state.pool, None, page).await?))
+) -> Result<Json<Vec<GameDetails>>, Error> {
+    let games = games(&state.pool, None, page).await?;
+    Ok(Json(
+        games
+            .into_iter()
+            .map(|game| GameDetails {
+                game,
+                scoreboard: Vec::new(),
+            })
+            .collect(),
+    ))
 }
 
 #[utoipa::path(get, path="/matches/{id}", params(("id"=Uuid, Path, description="Match")),
-    responses((status=200,description="Match",body=Game)))]
+    responses((status=200,description="Match",body=GameDetails)))]
 async fn get(
     _actor: AuthenticatedUser,
     State(state): State<AppState>,
     Path(id): Path<MatchId>,
-) -> Result<Json<Game>, Error> {
-    let mut game = games(
+) -> Result<Json<GameDetails>, Error> {
+    let game = games(
         &state.pool,
         Some(id.0),
         Page {
@@ -199,16 +224,19 @@ async fn get(
     .await?
     .pop()
     .ok_or(Error::NotFound)?;
-    if game.rounds_for.is_some() {
-        game.scoreboard = sqlx::query_as(
+    let scoreboard = if game.rounds_for.is_some() {
+        sqlx::query_as!(
+            PlayerStats,
             "SELECT ours,user_id,agent,kills,deaths,assists,score,damage
              FROM premier_scores WHERE match_id=$1 ORDER BY ours DESC,score DESC,slot",
+            id.0,
         )
-        .bind(id.0)
         .fetch_all(&state.pool)
-        .await?;
-    }
-    Ok(Json(game))
+        .await?
+    } else {
+        Vec::new()
+    };
+    Ok(Json(GameDetails { game, scoreboard }))
 }
 
 #[utoipa::path(post, path="/matches", request_body=MatchInput,
@@ -244,11 +272,13 @@ async fn archive(
     Path(id): Path<MatchId>,
 ) -> Result<StatusCode, Error> {
     require_manager(&state.pool, actor.id).await?;
-    sqlx::query("UPDATE matches SET archived=true WHERE id=$1 RETURNING id")
-        .bind(id.0)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or(Error::NotFound)?;
+    sqlx::query!(
+        "UPDATE matches SET archived=true WHERE id=$1 RETURNING id",
+        id.0,
+    )
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(Error::NotFound)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

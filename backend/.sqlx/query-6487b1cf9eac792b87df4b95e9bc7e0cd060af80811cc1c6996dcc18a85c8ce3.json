@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM invitations WHERE token_hash = $1 AND expires_at > now()\n               RETURNING roles::text[] AS \"roles!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "roles!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6487b1cf9eac792b87df4b95e9bc7e0cd060af80811cc1c6996dcc18a85c8ce3"
+}

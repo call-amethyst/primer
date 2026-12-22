@@ -6,7 +6,7 @@ async fn main() -> Result<()> {
     color_eyre::install()?;
     let pool = db::connect().await?;
     sqlx::migrate!("./migrations").run(&pool).await?;
-    primer::premier::start(&pool).map_err(color_eyre::eyre::Report::msg)?;
+    primer::premier::start(&pool)?;
     let app = build_app(pool);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000")

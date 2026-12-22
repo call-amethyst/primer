@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO invitations(token_hash,roles,issued_by) VALUES ($1,$2::text[],$3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "17065b0ab636347417af41c3e18d3d921196892188346c956ba1cb8e9c076373"
+}

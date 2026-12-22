@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, riot_name, password_hash FROM users WHERE id=$1",
+  "query": "SELECT id, name, riot_name, roles::text[] AS \"roles!\", enabled\n           FROM users ORDER BY name, id",
   "describe": {
     "columns": [
       {
@@ -38,27 +38,32 @@
       },
       {
         "ordinal": 3,
-        "name": "password_hash",
-        "type_info": "Varchar",
+        "name": "roles!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "enabled",
+        "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "users",
-            "name": "password_hash"
+            "name": "enabled"
           }
         }
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
       false,
       false,
+      null,
       false
     ]
   },
-  "hash": "3a9b0060841b1e47003fa5d09ac71e96fd2452abf112f0b293a6585078e29faa"
+  "hash": "f90371094c54d10cc68495430e066ad3e180d39c774f887f1c614b8b45410288"
 }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET enabled=$2, roles=$3::text[] WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "36144c9e29746b8b64fcd46dcb9e290ee573b9e8357d3b1082d55e5c56fd3db4"
+}

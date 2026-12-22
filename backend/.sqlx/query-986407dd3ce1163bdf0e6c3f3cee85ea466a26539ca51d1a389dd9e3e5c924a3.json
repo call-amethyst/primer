@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO match_participants(match_id,user_id)\n         SELECT match_id,user_id FROM premier_scores WHERE match_id=$1 AND user_id IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "986407dd3ce1163bdf0e6c3f3cee85ea466a26539ca51d1a389dd9e3e5c924a3"
+}
