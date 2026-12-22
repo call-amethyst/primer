@@ -8,7 +8,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-primer-macros = { path = "crates/primer-macros", optional = true }
+primer-macros = { path = "crates/primer-macros" }
 argon2 = "0.6.0"
 axum = { version = "0.8.9", features = ["macros"] }
 base64 = "0.23.1"
@@ -25,9 +25,6 @@ utoipa = { version = "6", features = ["chrono", "uuid"] }
 utoipa-swagger-ui = { version = "10.0.2", features = ["axum", "vendored"] }
 utoipa-axum = "0.3.0"
 strum = { version = "0.28.0", features = ["derive"] }
-
-[features]
-notes-preview = ["dep:primer-macros"]
 
 [lints.clippy]
 pedantic = { level = "deny", priority = -1 }   # UM, ACTUALLY

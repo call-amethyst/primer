@@ -7,7 +7,14 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
     AppState,
-    auth::{extractor::AuthenticatedUser, login::{__path_login, login}, refresh::{__path_refresh, refresh}, register::{__path_register, register}, service::AuthService, sessions::SessionRepository},
+    auth::{
+        extractor::AuthenticatedUser,
+        login::{__path_login, login},
+        refresh::{__path_refresh, refresh},
+        register::{__path_register, register},
+        service::AuthService,
+        sessions::SessionRepository,
+    },
     openapi::ApiDoc,
     ranking::{self, rankings::RankingRepository},
     user::UserRepository,
@@ -20,14 +27,10 @@ pub fn build_app(pool: PgPool) -> Router {
         UserRepository::new(pool.clone()),
         SessionRepository::new(pool.clone()),
     );
-    #[cfg(feature = "notes-preview")]
     let rankings = RankingRepository::new(pool.clone());
-    #[cfg(not(feature = "notes-preview"))]
-    let rankings = RankingRepository::new(pool);
     let app_state = AppState {
         auth,
         rankings,
-        #[cfg(feature = "notes-preview")]
         pool,
     };
     let auth = OpenApiRouter::new()
@@ -37,10 +40,8 @@ pub fn build_app(pool: PgPool) -> Router {
 
     let api = OpenApiRouter::new()
         .merge(ranking::get_router())
+        .merge(crate::notes::router())
         .routes(routes!(hello));
-
-    #[cfg(feature = "notes-preview")]
-    let api = api.merge(crate::notes::router());
 
     let app = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", api)

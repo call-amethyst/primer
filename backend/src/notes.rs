@@ -1,4 +1,4 @@
-//! Opt-in reference resource for the generated CRUD infrastructure.
+//! User-owned notes with generated CRUD handlers.
 
 use chrono::{DateTime, Utc};
 use primer_macros::OwnedCrud;
