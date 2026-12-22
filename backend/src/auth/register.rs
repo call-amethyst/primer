@@ -51,7 +51,12 @@ pub(crate) async fn register(
 ) -> Result<impl IntoResponse, Error> {
     app_state
         .auth
-        .register(&request.name, &request.riot_name, request.password, &request.invitation)
+        .register(
+            &request.name,
+            &request.riot_name,
+            request.password,
+            &request.invitation,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

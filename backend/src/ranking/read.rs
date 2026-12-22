@@ -83,16 +83,12 @@ pub(crate) async fn get_my_rankings(
     State(state): State<AppState>,
     Path(map): Path<Map>,
 ) -> Result<Json<RankingsResponse>, Error> {
-    state
-        .rankings
-        .list(&user.id, &map)
-        .await
-        .map(|rankings| {
-            Json(RankingsResponse {
-                user_id: user.id,
-                rankings,
-            })
+    state.rankings.list(&user.id, &map).await.map(|rankings| {
+        Json(RankingsResponse {
+            user_id: user.id,
+            rankings,
         })
+    })
 }
 
 /// Get another user's rankings.

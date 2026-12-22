@@ -38,7 +38,10 @@ impl IntoResponse for Error {
 
 impl From<sqlx::error::Error> for Error {
     fn from(value: sqlx::error::Error) -> Self {
-        if value.as_database_error().is_some_and(DatabaseError::is_foreign_key_violation) {
+        if value
+            .as_database_error()
+            .is_some_and(DatabaseError::is_foreign_key_violation)
+        {
             return Self::BadRequest;
         }
         if value

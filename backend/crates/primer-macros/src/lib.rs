@@ -257,44 +257,58 @@ pub fn scoped_pair(input: TokenStream) -> TokenStream {
     let args = parse_macro_input!(input with syn::punctuated::Punctuated::<Ident, syn::Token![,]>::parse_terminated);
     let args = args.into_iter().collect::<Vec<_>>();
     let [table, scope, scope_ty, key, key_ty, value, model] = args.as_slice() else {
-        return syn::Error::new(Span::call_site(), "expected table, scope, ScopeType, key, KeyType, value, Model")
-            .into_compile_error().into();
+        return syn::Error::new(
+            Span::call_site(),
+            "expected table, scope, ScopeType, key, KeyType, value, Model",
+        )
+        .into_compile_error()
+        .into();
     };
     for name in [table, scope, key, value] {
         if let Err(error) = identifier(&name.to_string(), name.span()) {
             return error.into_compile_error().into();
         }
     }
-    let create = format!("
+    let create = format!(
+        "
                 INSERT INTO {table}
                     (user_id, {scope}, {key}, {value})
                 VALUES ($1, $2, $3, $4)
-            ");
-    let update = format!("
+            "
+    );
+    let update = format!(
+        "
                 UPDATE {table}
                 SET {value} = $4
                 WHERE user_id = $1
                 AND {scope} = $2
                 AND {key} = $3
-            ");
-    let list = format!("
+            "
+    );
+    let list = format!(
+        "
             SELECT {key}, {value}
             FROM {table}
             WHERE user_id = $1 AND {scope} = $2
-            ");
-    let find = format!("
+            "
+    );
+    let find = format!(
+        "
             SELECT {key}, {value}
             FROM {table}
             WHERE user_id = $1
               AND {scope} = $2
               AND {key} = $3
-            ");
-    let remove = format!("
+            "
+    );
+    let remove = format!(
+        "
             DELETE FROM {table}
             WHERE user_id = $1
               AND {scope} = $2
               AND {key} = $3
-            ");
+            "
+    );
     quote! {
         pub(crate) async fn insert(&self, user: &::uuid::Uuid, scope: &#scope_ty, row: &#model)
             -> Result<(), crate::error::Error> {
@@ -327,5 +341,6 @@ pub fn scoped_pair(input: TokenStream) -> TokenStream {
             if result.rows_affected() == 0 { return Err(crate::error::Error::NotFound); }
             Ok(())
         }
-    }.into()
+    }
+    .into()
 }

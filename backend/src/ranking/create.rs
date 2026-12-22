@@ -41,9 +41,6 @@ pub(crate) async fn create_ranking(
         agent: payload.agent,
         rank: payload.rank,
     };
-    state
-        .rankings
-        .insert(&user.id, &map, &ranking)
-        .await?;
+    state.rankings.insert(&user.id, &map, &ranking).await?;
     Ok(Json(ranking))
 }

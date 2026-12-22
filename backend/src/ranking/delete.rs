@@ -33,10 +33,7 @@ pub(crate) async fn delete_agent_ranking(
     State(state): State<AppState>,
     Path((map, agent)): Path<(Map, Agent)>,
 ) -> Result<StatusCode, Error> {
-    state
-        .rankings
-        .delete(&user.id, &map, &agent)
-        .await?;
+    state.rankings.delete(&user.id, &map, &agent).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

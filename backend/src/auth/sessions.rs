@@ -83,7 +83,10 @@ impl SessionRepository {
     ) -> Result<Session, Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE")
-            .bind(user.id).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;
+            .bind(user.id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Unauthorized)?;
         let session = query_as!(
             Session,
             "INSERT INTO sessions 
@@ -131,7 +134,10 @@ impl SessionRepository {
     ) -> Result<Session, Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE")
-            .bind(user_id).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Unauthorized)?;
         let session = query_as!(
             Session,
             "UPDATE sessions

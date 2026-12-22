@@ -29,7 +29,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             let token = Token::from_base_64(token).ok_or(Error::Unauthorized)?;
             let user = state.auth.authenticate(&token).await?;
             crate::access::active_roles(&state.pool, user.id).await?;
-            Ok(AuthenticatedUser(user))
+            Ok(Self(user))
         } else {
             Err(Error::Unauthorized)
         }

@@ -1,11 +1,19 @@
-use axum::{Json, extract::{Path, State}, http::StatusCode};
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
-use crate::{AppState, auth::{extractor::AuthenticatedUser, sessions::Token}, error::Error};
+use crate::{
+    AppState,
+    auth::{extractor::AuthenticatedUser, sessions::Token},
+    error::Error,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Permission {
@@ -22,7 +30,10 @@ pub fn allows(roles: &[String], permission: Permission) -> bool {
         "admin" => true,
         "manager" => matches!(permission, Permission::ManageMatches | Permission::Moderate),
         "coach" => permission != Permission::Administer,
-        "captain" => matches!(permission, Permission::ManageMatches | Permission::Compose | Permission::Review),
+        "captain" => matches!(
+            permission,
+            Permission::ManageMatches | Permission::Compose | Permission::Review
+        ),
         "analyst" => permission == Permission::Review,
         _ => false,
     })
@@ -30,7 +41,10 @@ pub fn allows(roles: &[String], permission: Permission) -> bool {
 
 pub(crate) async fn active_roles(pool: &PgPool, id: Uuid) -> Result<Vec<String>, Error> {
     sqlx::query_scalar("SELECT roles::text[] FROM users WHERE id = $1 AND enabled")
-        .bind(id).fetch_optional(pool).await?.ok_or(Error::Unauthorized)
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(Error::Unauthorized)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -57,10 +71,14 @@ struct Member {
 
 fn validate(roles: &[String]) -> Result<(), Error> {
     let mut seen = std::collections::HashSet::new();
-    if roles.is_empty() || roles.iter().any(|s| {
-        !matches!(s.as_str(), "admin" | "manager" | "coach" | "captain" | "player" | "substitute" | "analyst")
-            || !seen.insert(s)
-    }) {
+    if roles.is_empty()
+        || roles.iter().any(|s| {
+            !matches!(
+                s.as_str(),
+                "admin" | "manager" | "coach" | "captain" | "player" | "substitute" | "analyst"
+            ) || !seen.insert(s)
+        })
+    {
         return Err(Error::BadRequest);
     }
     Ok(())
@@ -70,9 +88,15 @@ fn validate(roles: &[String]) -> Result<(), Error> {
 // checking the actor and counting admins, including concurrent self-demotions.
 async fn admin(pool: &PgPool, id: Uuid) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, Error> {
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(81823001)").execute(&mut *tx).await?;
-    let roles: Vec<String> = sqlx::query_scalar("SELECT roles::text[] FROM users WHERE enabled AND id=$1")
-        .bind(id).fetch_optional(&mut *tx).await?.ok_or(Error::Forbidden)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(81823001)")
+        .execute(&mut *tx)
+        .await?;
+    let roles: Vec<String> =
+        sqlx::query_scalar("SELECT roles::text[] FROM users WHERE enabled AND id=$1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Forbidden)?;
     if !allows(&roles, Permission::Administer) {
         return Err(Error::Forbidden);
     }
@@ -81,67 +105,109 @@ async fn admin(pool: &PgPool, id: Uuid) -> Result<sqlx::Transaction<'_, sqlx::Po
 
 #[utoipa::path(post, path="/invitations", request_body=Invite,
     responses((status=201, description="Single-use invitation", body=String), (status=403, description="Admin required")))]
-async fn invite(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>,
-    Json(input): Json<Invite>) -> Result<(StatusCode, Json<String>), Error> {
+async fn invite(
+    AuthenticatedUser(actor): AuthenticatedUser,
+    State(state): State<AppState>,
+    Json(input): Json<Invite>,
+) -> Result<(StatusCode, Json<String>), Error> {
     validate(&input.roles)?;
     let mut tx = admin(&state.pool, actor.id).await?;
     let token = Token::random();
     sqlx::query("INSERT INTO invitations(token_hash,roles,issued_by) VALUES ($1,$2::text[],$3)")
-        .bind(token.hash().to_vec()).bind(input.roles).bind(actor.id).execute(&mut *tx).await?;
+        .bind(token.hash().to_vec())
+        .bind(input.roles)
+        .bind(actor.id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(token.base_64())))
 }
 
 #[utoipa::path(get, path="/users", responses((status=200, description="Team accounts", body=Vec<Member>)))]
-async fn members(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>)
-    -> Result<Json<Vec<Member>>, Error> {
+async fn members(
+    AuthenticatedUser(actor): AuthenticatedUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<Member>>, Error> {
     let mut tx = admin(&state.pool, actor.id).await?;
     let rows = sqlx::query_as::<_, (Uuid, String, String, Vec<String>, bool)>(
-        "SELECT id,name,riot_name,roles::text[],enabled FROM users ORDER BY name,id")
-        .fetch_all(&mut *tx).await?;
+        "SELECT id,name,riot_name,roles::text[],enabled FROM users ORDER BY name,id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
-    Ok(Json(rows.into_iter().map(|(id,name,riot_name,roles,enabled)| Member {
-        id,name,riot_name,roles,enabled
-    }).collect()))
+    Ok(Json(
+        rows.into_iter()
+            .map(|(id, name, riot_name, roles, enabled)| Member {
+                id,
+                name,
+                riot_name,
+                roles,
+                enabled,
+            })
+            .collect(),
+    ))
 }
 
 #[utoipa::path(put, path="/users/{id}/access", request_body=Access,
     params(("id"=Uuid, Path, description="Member")),
     responses((status=204, description="Updated"), (status=409, description="Last active admin")))]
-async fn set_access(AuthenticatedUser(actor): AuthenticatedUser, State(state): State<AppState>,
-    Path(id): Path<Uuid>, Json(input): Json<Access>) -> Result<StatusCode, Error> {
+async fn set_access(
+    AuthenticatedUser(actor): AuthenticatedUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<Access>,
+) -> Result<StatusCode, Error> {
     validate(&input.roles)?;
     let mut tx = admin(&state.pool, actor.id).await?;
     let changed = sqlx::query("UPDATE users SET enabled=$2, roles=$3::text[] WHERE id=$1")
-        .bind(id).bind(input.enabled).bind(input.roles).execute(&mut *tx).await?;
+        .bind(id)
+        .bind(input.enabled)
+        .bind(input.roles)
+        .execute(&mut *tx)
+        .await?;
     if changed.rows_affected() == 0 {
         return Err(Error::NotFound);
     }
-    let remaining: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM users WHERE enabled AND 'admin'=ANY(roles::text[]))")
-        .fetch_one(&mut *tx).await?;
+    let remaining: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM users WHERE enabled AND 'admin'=ANY(roles::text[]))",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     if !remaining {
         return Err(Error::Conflict);
     }
     if !input.enabled {
         sqlx::query("UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL")
-            .bind(id).execute(&mut *tx).await?;
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
     }
-    sqlx::query("DELETE FROM invitations WHERE issued_by=$1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM invitations WHERE issued_by=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 pub(crate) fn router() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new().routes(routes!(members)).routes(routes!(invite)).routes(routes!(set_access))
+    OpenApiRouter::new()
+        .routes(routes!(members))
+        .routes(routes!(invite))
+        .routes(routes!(set_access))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{allows, validate, Permission};
+    use super::{Permission, allows, validate};
 
     #[test]
     fn roles_are_additive() {
-        let roles = vec!["player".to_owned(), "analyst".to_owned(), "captain".to_owned()];
+        let roles = vec![
+            "player".to_owned(),
+            "analyst".to_owned(),
+            "captain".to_owned(),
+        ];
         assert!(allows(&roles, Permission::Review));
         assert!(allows(&roles, Permission::Compose));
         assert!(!allows(&roles, Permission::Administer));
@@ -154,29 +220,61 @@ mod tests {
 #[cfg(test)]
 mod database_tests {
     use super::{Access, set_access};
-    use crate::{AppState, auth::{extractor::{AuthenticatedUser, Identity}, service::AuthService,
-        sessions::SessionRepository}, error::Error, ranking::rankings::RankingRepository, user::UserRepository};
-    use axum::{Json, extract::{Path, State}};
+    use crate::{
+        AppState,
+        auth::{
+            extractor::{AuthenticatedUser, Identity},
+            service::AuthService,
+            sessions::SessionRepository,
+        },
+        error::Error,
+        ranking::rankings::RankingRepository,
+        user::UserRepository,
+    };
+    use axum::{
+        Json,
+        extract::{Path, State},
+    };
     use sqlx::PgPool;
     use uuid::Uuid;
 
     #[sqlx::test(migrations = "./migrations")]
     async fn last_admin_is_preserved(pool: PgPool) -> Result<(), Error> {
         let id = Uuid::new_v4();
-        sqlx::query("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled)
-            VALUES($1,'Admin','Test','fixture',ARRAY['admin'],true)")
-            .bind(id).execute(&pool).await?;
+        sqlx::query(
+            "INSERT INTO users(id,name,riot_name,password_hash,roles,enabled)
+            VALUES($1,'Admin','Test','fixture',ARRAY['admin'],true)",
+        )
+        .bind(id)
+        .execute(&pool)
+        .await?;
         let state = AppState {
-            auth: AuthService::new(UserRepository::new(pool.clone()), SessionRepository::new(pool.clone())),
+            auth: AuthService::new(
+                UserRepository::new(pool.clone()),
+                SessionRepository::new(pool.clone()),
+            ),
             rankings: RankingRepository::new(pool.clone()),
             pool: pool.clone(),
         };
         for enabled in [true, false] {
-            let actor = AuthenticatedUser(Identity { id, name:"Admin".into(), riot_name:"Test".into() });
-            let input = Access { enabled, roles:vec!["player".into()] };
-            assert!(matches!(set_access(actor, State(state.clone()), Path(id), Json(input)).await, Err(Error::Conflict)));
+            let actor = AuthenticatedUser(Identity {
+                id,
+                name: "Admin".into(),
+                riot_name: "Test".into(),
+            });
+            let input = Access {
+                enabled,
+                roles: vec!["player".into()],
+            };
+            assert!(matches!(
+                set_access(actor, State(state.clone()), Path(id), Json(input)).await,
+                Err(Error::Conflict)
+            ));
         }
-        assert_eq!(super::active_roles(&pool, id).await?, vec!["admin".to_owned()]);
+        assert_eq!(
+            super::active_roles(&pool, id).await?,
+            vec!["admin".to_owned()]
+        );
         Ok(())
     }
 
@@ -184,13 +282,24 @@ mod database_tests {
     async fn invitation_consumption_rolls_back_on_duplicate(pool: PgPool) -> Result<(), Error> {
         let digest = vec![1_u8; 32];
         sqlx::query("INSERT INTO invitations(token_hash,roles) VALUES($1,ARRAY['player'])")
-            .bind(&digest).execute(&pool).await?;
-        sqlx::query("INSERT INTO users(name,riot_name,password_hash) VALUES('taken','taken','fixture')")
-            .execute(&pool).await?;
+            .bind(&digest)
+            .execute(&pool)
+            .await?;
+        sqlx::query(
+            "INSERT INTO users(name,riot_name,password_hash) VALUES('taken','taken','fixture')",
+        )
+        .execute(&pool)
+        .await?;
         let users = UserRepository::new(pool);
-        assert!(matches!(users.insert("test","taken","fixture",&digest).await, Err(Error::Duplicate)));
-        users.insert("test","free","fixture",&digest).await?;
-        assert!(matches!(users.insert("test","another","fixture",&digest).await, Err(Error::Forbidden)));
+        assert!(matches!(
+            users.insert("test", "taken", "fixture", &digest).await,
+            Err(Error::Duplicate)
+        ));
+        users.insert("test", "free", "fixture", &digest).await?;
+        assert!(matches!(
+            users.insert("test", "another", "fixture", &digest).await,
+            Err(Error::Forbidden)
+        ));
         Ok(())
     }
 }

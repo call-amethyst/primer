@@ -23,7 +23,10 @@ impl UserRepository {
 
     pub async fn check_invitation(&self, digest: &[u8]) -> Result<(), Error> {
         sqlx::query("SELECT 1 FROM invitations WHERE token_hash=$1 AND expires_at>now()")
-            .bind(digest).fetch_optional(&self.pool).await?.ok_or(Error::Forbidden)?;
+            .bind(digest)
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(Error::Forbidden)?;
         Ok(())
     }
 
@@ -47,7 +50,10 @@ impl UserRepository {
         .execute(&mut *tx)
         .await?;
         sqlx::query("UPDATE users SET enabled=true, roles=$2::text[] WHERE riot_name=$1")
-            .bind(riot_name).bind(roles).execute(&mut *tx).await?;
+            .bind(riot_name)
+            .bind(roles)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(())
     }

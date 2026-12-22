@@ -5,10 +5,10 @@ pub mod openapi;
 pub mod ranking;
 pub mod user;
 
-pub mod app;
 pub mod access;
-mod crud;
+pub mod app;
 mod comments;
+mod crud;
 
 use crate::{auth::service::AuthService, ranking::rankings::RankingRepository};
 use sqlx::PgPool;

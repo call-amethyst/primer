@@ -159,7 +159,7 @@ async fn delete_comment(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub(crate) fn router() -> OpenApiRouter<AppState> {
+pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_comments))
         .routes(routes!(get_comment))
@@ -193,7 +193,11 @@ mod tests {
         let author = Uuid::new_v4();
         let teammate = Uuid::new_v4();
         let admin = Uuid::new_v4();
-        for (id, role) in [(author, "player"), (teammate, "substitute"), (admin, "admin")] {
+        for (id, role) in [
+            (author, "player"),
+            (teammate, "substitute"),
+            (admin, "admin"),
+        ] {
             sqlx::query(
                 "INSERT INTO users (id, name, riot_name, password_hash, roles, enabled)
                  VALUES ($1, $2, $2, 'fixture', ARRAY[$2::text], true)",
@@ -215,12 +219,16 @@ mod tests {
             .await?;
         }
         let state = State(app_state(pool));
-        let post = |text: &str| create_comment(member(author), state.clone(), Path(game), body(text));
+        let post =
+            |text: &str| create_comment(member(author), state.clone(), Path(game), body(text));
         let (_, Json(first)) = post("first").await?;
         let (_, Json(second)) = post("second").await?;
         assert!(matches!(post("  ").await, Err(Error::BadRequest)));
 
-        let page = Query(Page { limit: 50, offset: 0 });
+        let page = Query(Page {
+            limit: 50,
+            offset: 0,
+        });
         let Json(thread) = list_comments(member(teammate), state.clone(), Path(game), page).await?;
         assert_eq!(thread.len(), 2);
         let item = || Path((game, first.id));
