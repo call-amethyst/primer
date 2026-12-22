@@ -10,7 +10,6 @@ is empty. Manual matches, scrims and comments work without an API key.
    and [Riot's VALORANT policies](https://developer.riotgames.com/docs/valorant).
    Use an isolated test database first. The first run imports all completed
    games returned by the team's default history.
-<<<<<<< HEAD
 2. Set `HENRIK_API_KEY` in the ignored **repository root** .env file.
    Keep the key out of Git and the Angular app. France uses the EU region.
    From the root with Node 22 or newer, run:
@@ -27,7 +26,6 @@ is empty. Manual matches, scrims and comments work without an API key.
 3. Check the returned team name, tag and creation date. Copy the two printed
    settings into the same .env file. Use the team UUID, not a player PUUID.
    The final configuration looks like this:
-=======
 2. Find the exact Premier team UUID. Use the [Premier lookup](https://docs.henrikdev.xyz/valorant/api-reference/premier)
    by team name and tag. Verify the roster, region and team before enabling sync.
    For example, with the key already in a local shell variable, use
@@ -35,7 +33,6 @@ is empty. Manual matches, scrims and comments work without an API key.
    The example uses the display name in the app. A player PUUID is not a team UUID.
 3. For local Compose, put these in the ignored **repository root** .env file.
    Replace all example values. Keep secrets out of Git and the Angular app.
->>>>>>> f0bbe69 (feat(matches): show Premier results and KDA with setup instructions)
 
    ```dotenv
    PRIMER_PREMIER_TEAM_ID=your-team-uuid
@@ -43,7 +40,6 @@ is empty. Manual matches, scrims and comments work without an API key.
    HENRIK_API_KEY=your-key
    ```
 
-<<<<<<< HEAD
 4. Run `docker compose up -d --build api` and `docker compose logs -f api`.
    The API runs migrations automatically. Use one worker-enabled instance.
    Outside Docker, export the same environment variables. Restart the API
