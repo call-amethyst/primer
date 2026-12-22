@@ -5,3 +5,9 @@
 .map-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); }
 article button { padding: .3rem .8rem; min-height: 2rem; font-size: .9rem; }
 @media(max-width: 760px) { .games { max-height: 14rem; } }
+.scoreboard { overflow-x: auto; font-variant-numeric: tabular-nums; }
+table { width: 100%; text-align: right; }
+caption, th:first-child { text-align: left; }
+caption { font-weight: 800; padding-bottom: .35rem; }
+td, th { padding: .4rem; border-bottom: 1px solid var(--line); }
+thead { color: var(--muted); font-size: .85rem; }

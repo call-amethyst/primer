@@ -14,6 +14,9 @@
               <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
             }
             <strong>{{ g.opponent }} · {{ g.map }}</strong>
+            @if (g.rounds_for != null) {
+              <strong>Premier · {{ result(g) }} {{ g.rounds_for }} : {{ g.rounds_against }}</strong>
+            }
             <small>{{ g.custom_type || kinds[g.kind] }} · {{ g.played_at | date:'dd.MM.yy HH:mm' }}</small>
           </button>
         } @empty { <p>{{ busy() ? 'Laden …' : 'Keine aktiven Matches.' }}</p> }
@@ -72,13 +75,44 @@
           <h2>vs. {{ g.opponent }} · {{ g.map }}</h2>
           <small>{{ g.id }}</small>
         </div>
+        @if (g.rounds_for != null) {
+          <div class="hub-stack">
+            <h2>Premier · {{ result(g) }} {{ g.rounds_for }} : {{ g.rounds_against }}</h2>
+            <small>ACS · Kampfpunkte pro Runde · ADR · Schaden pro Runde</small>
+            @for (side of sides; track side) {
+              <div class="scoreboard">
+                <table>
+                  <caption>{{ side ? 'Unser Team' : g.opponent }}</caption>
+                  <thead><tr><th>Agent</th><th>K</th><th>D</th><th>A</th><th>ACS</th><th>ADR</th></tr></thead>
+                  <tbody>
+                    @for (row of g.scoreboard; track $index) {
+                      @if (row.ours === side) {
+                        <tr>
+                          <th scope="row">
+                            @if (row.user_id) { {{ api.name(row.user_id) }} · }
+                            {{ row.agent }}
+                          </th>
+                          <td>{{ row.kills }}</td><td>{{ row.deaths }}</td><td>{{ row.assists }}</td>
+                          <td>{{ average(row.score, g) }}</td><td>{{ average(row.damage, g) }}</td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        } @else {
         <p>Aufstellung ·
           @for (id of g.participants; track id) { {{ api.name(id) }}{{ $last ? '' : ', ' }} }
           @empty { Offen }
         </p>
+        }
         @if (me.manage_matches && !g.archived) {
           <div class="hub-row">
-            <button class="hub-quiet" [disabled]="busy()" (click)="edit(g)">Bearbeiten</button>
+            @if (g.rounds_for == null) {
+              <button class="hub-quiet" [disabled]="busy()" (click)="edit(g)">Bearbeiten</button>
+            }
             <button class="hub-danger" [disabled]="busy()" (click)="archive(g)">Archivieren</button>
           </div>
         }

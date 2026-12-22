@@ -12,7 +12,24 @@ interface Draft {
   custom_type: string | null;
   participants: string[];
 }
-interface Game extends Draft { id: string; archived: boolean }
+interface Score {
+  ours: boolean;
+  user_id: string | null;
+  agent: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  score: number;
+  damage: number;
+}
+interface Game extends Draft {
+  id: string;
+  archived: boolean;
+  rounds_for: number | null;
+  rounds_against: number | null;
+  duration_ms: number | null;
+  scoreboard: Score[];
+}
 interface Comment { id: string; user_id: string; content: string; created_at: string }
 
 @Component({
@@ -28,6 +45,19 @@ export class Matches {
   art = inject(Artwork);
   kinds: Record<string, string> = { scrim: 'Scrim', normal: 'Match', playoff: 'Playoff', other: 'Sonstiges' };
   choices = Object.keys(this.kinds);
+  readonly sides = [true, false];
+
+  result(g: Game) {
+    if (g.rounds_for == null || g.rounds_against == null) return '';
+    if (g.rounds_for === g.rounds_against) return 'Unentschieden';
+    return g.rounds_for > g.rounds_against ? 'Sieg' : 'Niederlage';
+  }
+
+  average(total: number, game: Game) {
+    const rounds = (game.rounds_for ?? 0) + (game.rounds_against ?? 0);
+    return rounds ? Math.round(total / rounds) : '–';
+  }
+
   games = signal<Game[]>([]);
   maps = signal<string[]>([]);
   current = signal<Game | null>(null);
