@@ -176,3 +176,43 @@ impl SessionRepository {
         Ok(sessions)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{SessionRepository, TokenPair};
+    use crate::error::Error;
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn access_expiry_is_independent_of_session_expiry(pool: PgPool) -> Result<(), Error> {
+        let user_id = Uuid::new_v4();
+        sqlx::query("INSERT INTO users (id, name, riot_name, password_hash) VALUES ($1, $2, $3, $4)")
+            .bind(user_id)
+            .bind("Test")
+            .bind(user_id.to_string())
+            .bind("unused test fixture")
+            .execute(&pool)
+            .await?;
+
+        let tokens = TokenPair::random();
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO sessions (user_id, expires_at, access_expires_at, access_token_hash, refresh_token_hash)
+             VALUES ($1, now() + interval '1 day', now() + interval '1 hour', $2, $3) RETURNING id",
+        )
+        .bind(user_id)
+        .bind(tokens.access.hash().to_vec())
+        .bind(tokens.refresh.hash().to_vec())
+        .fetch_one(&pool)
+        .await?;
+
+        let repo = SessionRepository::new(pool.clone());
+        assert_eq!(repo.user(&tokens.access).await?.id, user_id);
+        sqlx::query("UPDATE sessions SET access_expires_at = now() - interval '1 second' WHERE id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await?;
+        assert!(matches!(repo.user(&tokens.access).await, Err(Error::Unauthorized)));
+        Ok(())
+    }
+}

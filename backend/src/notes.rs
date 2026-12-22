@@ -78,7 +78,48 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_text;
+    use super::{CreateNote, NoteRepository, UpdateNote, validate_text};
+    use crate::error::Error;
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    async fn create_user(pool: &PgPool) -> Result<Uuid, sqlx::Error> {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO users (id, name, riot_name, password_hash) VALUES ($1, $2, $3, $4)")
+            .bind(id)
+            .bind("Test user")
+            .bind(id.to_string())
+            .bind("unused test fixture")
+            .execute(pool)
+            .await?;
+        Ok(id)
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn notes_are_owner_scoped(pool: PgPool) -> Result<(), Error> {
+        let owner = create_user(&pool).await?;
+        let stranger = create_user(&pool).await?;
+        let repo = NoteRepository::new(pool);
+        let note = repo.insert(owner, CreateNote {
+            game: "Valorant".to_owned(),
+            content: "Practice lineups".to_owned(),
+        }).await?;
+
+        assert_eq!(repo.find(owner, note.id).await?.content, "Practice lineups");
+        assert!(matches!(repo.find(stranger, note.id).await, Err(Error::NotFound)));
+        assert!(repo.list(stranger, 50, 0).await?.is_empty());
+        assert!(matches!(repo.update(stranger, note.id, UpdateNote {
+            content: "Not mine".to_owned(),
+        }).await, Err(Error::NotFound)));
+        assert!(matches!(repo.delete(stranger, note.id).await, Err(Error::NotFound)));
+        assert_eq!(repo.update(owner, note.id, UpdateNote {
+            content: "Updated".to_owned(),
+        }).await?.content, "Updated");
+        repo.delete(owner, note.id).await?;
+        assert!(matches!(repo.find(owner, note.id).await, Err(Error::NotFound)));
+        Ok(())
+    }
+
 
     #[test]
     fn rejects_empty_or_oversized_content() {
