@@ -6,6 +6,10 @@ pub mod ranking;
 pub mod user;
 
 pub mod app;
+#[cfg(feature = "notes-preview")]
+mod crud;
+#[cfg(feature = "notes-preview")]
+mod notes;
 
 use sqlx::PgPool;
 use crate::{

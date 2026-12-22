@@ -36,6 +36,9 @@ pub fn build_app(pool: PgPool) -> Router {
         .merge(ranking::get_router())
         .routes(routes!(hello));
 
+    #[cfg(feature = "notes-preview")]
+    let api = api.merge(crate::notes::router());
+
     let app = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", api)
         .nest("/api/auth", auth);
