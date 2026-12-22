@@ -3,7 +3,11 @@ use std::env;
 use color_eyre::eyre::Result;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
-pub(crate) async fn connect() -> Result<PgPool> {
+/// Open the configured PostgreSQL pool.
+///
+/// # Errors
+/// Returns an error if configuration or connection fails.
+pub async fn connect() -> Result<PgPool> {
     let database_url = env::var("DATABASE_URL")?;
 
     Ok(PgPoolOptions::new()
