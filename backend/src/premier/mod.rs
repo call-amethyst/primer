@@ -48,8 +48,12 @@ struct Report {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum SyncError {
-    #[error("missing or invalid {0}")]
-    Configuration(&'static str),
+    #[error("invalid PRIMER_PREMIER_TEAM_ID")]
+    InvalidTeam,
+    #[error("missing or invalid PRIMER_PREMIER_REGION")]
+    InvalidRegion,
+    #[error("missing or invalid HENRIK_API_KEY")]
+    InvalidKey,
     #[error("provider request failed")]
     Transport(#[from] reqwest::Error),
     #[error("provider returned HTTP {0}")]
@@ -87,10 +91,9 @@ pub fn start(pool: &PgPool) -> Result<(), SyncError> {
         return Ok(());
     }
     let team = Uuid::parse_str(id.trim())
-        .map_err(|_| SyncError::Configuration("PRIMER_PREMIER_TEAM_ID"))?;
-    if team.is_nil() {
-        return Err(SyncError::Configuration("PRIMER_PREMIER_TEAM_ID"));
-    }
+        .ok()
+        .filter(|id| !id.is_nil())
+        .ok_or(SyncError::InvalidTeam)?;
     let provider = henrik::Henrik::new(&get("PRIMER_PREMIER_REGION"), &get("HENRIK_API_KEY"))?;
     let pool = pool.clone();
     let _worker = tokio::spawn(async move {
@@ -113,10 +116,7 @@ async fn sync(
     let history = provider.history(team).await?;
     let mut seen = HashSet::new();
     let mut count = 0_usize;
-    for game in history {
-        if !seen.insert(game.id) {
-            continue;
-        }
+    for game in history.into_iter().filter(|game| seen.insert(game.id)) {
         if repository::exists(pool, game.id).await? {
             continue;
         }

@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT roles::text[] AS \"roles!\" FROM users WHERE id = $1 AND enabled",
+  "query": "SELECT roles::text[] AS \"roles!: Vec<Role>\" FROM users WHERE id = $1 AND enabled",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "roles!",
+        "name": "roles!: Vec<Role>",
         "type_info": "TextArray",
         "origin": "Expression"
       }
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "af8ec94bc40fc6d6693613b2f462a42406d2c787d32d459400ab6a935648c843"
+  "hash": "955a12440b50a65d4f4f2ca74971ba458d51ee591fb0b458a11a1dfbcd6ee487"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, riot_name, roles::text[] AS \"roles!\", enabled\n           FROM users ORDER BY name, id",
+  "query": "SELECT id, name, riot_name, roles::text[] AS \"roles!: Vec<Role>\", enabled\n           FROM users ORDER BY name, id",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "roles!",
+        "name": "roles!: Vec<Role>",
         "type_info": "TextArray",
         "origin": "Expression"
       },
@@ -65,5 +65,5 @@
       false
     ]
   },
-  "hash": "f90371094c54d10cc68495430e066ad3e180d39c774f887f1c614b8b45410288"
+  "hash": "13eb88888c4021959a216075c77a663c39a12133def925cf51059745b8b846f5"
 }

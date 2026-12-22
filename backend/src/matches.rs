@@ -23,24 +23,15 @@ use crate::{
 #[serde(transparent)]
 pub struct MatchId(pub Uuid);
 
-#[derive(Deserialize, Serialize, ToSchema, Clone, Copy)]
+#[derive(Deserialize, Serialize, ToSchema, Clone, Copy, sqlx::Type, strum::AsRefStr)]
 #[serde(rename_all = "lowercase")]
-enum Kind {
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub enum Kind {
     Scrim,
     Normal,
     Playoff,
     Other,
-}
-
-impl Kind {
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Scrim => "scrim",
-            Self::Normal => "normal",
-            Self::Playoff => "playoff",
-            Self::Other => "other",
-        }
-    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -80,7 +71,7 @@ impl MatchInput {
 struct Game {
     id: Uuid,
     map: Map,
-    kind: String,
+    kind: Kind,
     custom_type: Option<String>,
     opponent: String,
     played_at: DateTime<Utc>,
@@ -111,11 +102,9 @@ struct PlayerStats {
 }
 
 async fn require_manager(pool: &PgPool, actor: Uuid) -> Result<(), Error> {
-    if allows(&active_roles(pool, actor).await?, Permission::ManageMatches) {
-        Ok(())
-    } else {
-        Err(Error::Forbidden)
-    }
+    allows(&active_roles(pool, actor).await?, Permission::ManageMatches)
+        .then_some(())
+        .ok_or(Error::Forbidden)
 }
 
 async fn save(
@@ -132,7 +121,7 @@ async fn save(
             "UPDATE matches SET map=$1,kind=$2,custom_type=$3,opponent=$4,played_at=$5
             WHERE id=$6 AND NOT archived AND premier_team_id IS NULL RETURNING id",
             input.map,
-            input.kind.label(),
+            input.kind.as_ref(),
             input.custom_type,
             input.opponent,
             input.played_at,
@@ -146,7 +135,7 @@ async fn save(
             "INSERT INTO matches(map,kind,custom_type,opponent,played_at)
             VALUES($1,$2,$3,$4,$5) RETURNING id",
             input.map,
-            input.kind.label(),
+            input.kind.as_ref(),
             input.custom_type,
             input.opponent,
             input.played_at,
@@ -172,7 +161,7 @@ async fn games(pool: &PgPool, id: Option<Uuid>, page: Page) -> Result<Vec<Game>,
     page.validate()?;
     let rows = sqlx::query_as!(
         Game,
-        r#"SELECT m.id, m.map, m.kind, m.custom_type, m.opponent, m.played_at,
+        r#"SELECT m.id, m.map, m.kind AS "kind: Kind", m.custom_type, m.opponent, m.played_at,
                   m.archived, m.rounds_for, m.rounds_against, m.duration_ms,
                   ARRAY(SELECT p.user_id FROM match_participants p
                         WHERE p.match_id = m.id ORDER BY p.user_id) AS "participants!"

@@ -10,26 +10,35 @@ use serde::{Deserialize, de::DeserializeOwned};
 use uuid::Uuid;
 
 use super::{Candidate, Player, PremierProvider, Report, Stage, SyncError};
-use crate::valorant::Map;
 
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
+#[derive(Debug, PartialEq, Eq, strum::EnumString, strum::Display)]
+#[strum(serialize_all = "lowercase", ascii_case_insensitive)]
+enum Region {
+    Eu,
+    Na,
+    Ap,
+    Kr,
+    Latam,
+    Br,
+}
+
 pub(super) struct Henrik {
-    region: String,
+    region: Region,
     client: Client,
 }
 
 impl Henrik {
     pub(super) fn new(region: &str, key: &str) -> Result<Self, SyncError> {
-        let region = region.trim().to_ascii_lowercase();
-        if !matches!(region.as_str(), "eu" | "na" | "ap" | "kr" | "latam" | "br") {
-            return Err(SyncError::Configuration("PRIMER_PREMIER_REGION"));
-        }
+        let region = region
+            .trim()
+            .parse()
+            .map_err(|_| SyncError::InvalidRegion)?;
         if key.is_empty() || !key.bytes().all(|c| c.is_ascii_graphic()) {
-            return Err(SyncError::Configuration("HENRIK_API_KEY"));
+            return Err(SyncError::InvalidKey);
         }
-        let mut token =
-            HeaderValue::from_str(key).map_err(|_| SyncError::Configuration("HENRIK_API_KEY"))?;
+        let mut token = HeaderValue::from_str(key).map_err(|_| SyncError::InvalidKey)?;
         token.set_sensitive(true);
         let mut headers = HeaderMap::new();
         headers.insert(AUTHORIZATION, token);
@@ -112,13 +121,15 @@ impl History {
 
 impl PremierProvider for Henrik {
     async fn history(&self, team: Uuid) -> Result<Vec<Candidate>, SyncError> {
-        let history: History = self.get(&format!("v1/premier/{team}/history")).await?;
-        Ok(history.candidates())
+        self.get::<History>(&format!("v1/premier/{team}/history"))
+            .await
+            .map(History::candidates)
     }
 
     async fn report(&self, team: Uuid, id: Uuid) -> Result<Report, SyncError> {
-        let game: Game = self.get(&format!("v4/match/{}/{id}", self.region)).await?;
-        game.validate(team, id)
+        self.get::<Game>(&format!("v4/match/{}/{id}", self.region))
+            .await
+            .and_then(|game| game.validate(team, id))
     }
 }
 
@@ -141,7 +152,36 @@ struct Metadata {
 
 #[derive(Deserialize)]
 struct Queue {
-    id: String,
+    #[serde(deserialize_with = "premier_queue")]
+    id: Option<PremierQueue>,
+}
+
+#[derive(strum::EnumString)]
+#[strum(ascii_case_insensitive)]
+enum PremierQueue {
+    #[strum(serialize = "premier")]
+    Standard,
+    #[strum(serialize = "premier-season")]
+    Season,
+    #[strum(serialize = "premier-tournament")]
+    Tournament,
+    #[strum(serialize = "premier-playoff")]
+    Playoff,
+}
+
+// An unknown queue is an excluded match, not a malformed API response.
+fn premier_queue<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<PremierQueue>, D::Error> {
+    String::deserialize(deserializer).map(|id| id.parse().ok())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+enum TeamColor {
+    #[serde(alias = "red", alias = "RED")]
+    Red,
+    #[serde(alias = "blue", alias = "BLUE")]
+    Blue,
 }
 
 #[derive(Deserialize)]
@@ -151,7 +191,7 @@ struct Named {
 
 #[derive(Deserialize)]
 struct Side {
-    team_id: String,
+    team_id: TeamColor,
     premier_roster: Option<Roster>,
     rounds: Rounds,
     won: bool,
@@ -172,7 +212,7 @@ struct Rounds {
 #[derive(Deserialize)]
 struct Entry {
     puuid: Uuid,
-    team_id: String,
+    team_id: TeamColor,
     agent: Named,
     stats: Stats,
 }
@@ -191,6 +231,24 @@ struct Damage {
     dealt: i32,
 }
 
+impl Entry {
+    fn into_player(self, ours: TeamColor) -> Result<Player, SyncError> {
+        if self.puuid.is_nil() || self.agent.name.trim().is_empty() {
+            return Err(SyncError::Format);
+        }
+        Ok(Player {
+            puuid: self.puuid,
+            ours: self.team_id == ours,
+            agent: self.agent.name,
+            kills: self.stats.kills,
+            deaths: self.stats.deaths,
+            assists: self.stats.assists,
+            score: self.stats.score,
+            damage: self.stats.damage.dealt,
+        })
+    }
+}
+
 impl Game {
     fn validate(self, team: Uuid, id: Uuid) -> Result<Report, SyncError> {
         let m = self.metadata;
@@ -198,10 +256,7 @@ impl Game {
             || m.match_id != id
             || id.is_nil()
             || team.is_nil()
-            || !matches!(
-                m.queue.id.to_ascii_lowercase().as_str(),
-                "premier" | "premier-season" | "premier-tournament" | "premier-playoff"
-            )
+            || m.queue.id.is_none()
         {
             return Err(SyncError::Excluded);
         }
@@ -217,8 +272,6 @@ impl Game {
         let lost = theirs.rounds.won;
         if opponent.id.is_nil()
             || opponent.name.trim().is_empty()
-            || ours.team_id.is_empty()
-            || theirs.team_id.is_empty()
             || ours.team_id == theirs.team_id
             || won != theirs.rounds.lost
             || lost != ours.rounds.lost
@@ -231,30 +284,18 @@ impl Game {
         {
             return Err(SyncError::Format);
         }
-        let map: Map = serde_json::from_value(m.map.name.to_ascii_uppercase().into())
-            .map_err(|_| SyncError::Format)?;
-        let mut players = Vec::new();
+        let map = m.map.name.parse().map_err(|_| SyncError::Format)?;
         let mut seen = HashSet::new();
-        for entry in self.players {
-            if entry.puuid.is_nil()
-                || !seen.insert(entry.puuid)
-                || entry.agent.name.trim().is_empty()
-                || (entry.team_id != ours.team_id && entry.team_id != theirs.team_id)
-            {
-                return Err(SyncError::Format);
-            }
-            let stats = entry.stats;
-            players.push(Player {
-                puuid: entry.puuid,
-                ours: entry.team_id == ours.team_id,
-                agent: entry.agent.name,
-                kills: stats.kills,
-                deaths: stats.deaths,
-                assists: stats.assists,
-                score: stats.score,
-                damage: stats.damage.dealt,
-            });
-        }
+        let players = self
+            .players
+            .into_iter()
+            .map(|entry| {
+                if !seen.insert(entry.puuid) {
+                    return Err(SyncError::Format);
+                }
+                entry.into_player(ours.team_id)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         if players.len() != 10 || players.iter().filter(|p| p.ours).count() != 5 {
             return Err(SyncError::Format);
         }
@@ -312,6 +353,22 @@ mod tests {
     }
 
     #[test]
+    fn provider_identifiers_are_checked() {
+        let region = "EU".parse::<super::Region>().expect("valid region");
+        assert_eq!(region.to_string(), "eu");
+        assert!(serde_json::from_str::<super::TeamColor>(r#""Green""#).is_err());
+        for id in [
+            "Premier",
+            "PREMIER-SEASON",
+            "premier-tournament",
+            "premier-playoff",
+        ] {
+            let queue: super::Queue = serde_json::from_value(json!({"id": id})).expect("queue");
+            assert!(queue.id.is_some());
+        }
+    }
+
+    #[test]
     fn history_preserves_stage() {
         let league = Uuid::new_v4();
         let playoff = Uuid::new_v4();
@@ -336,6 +393,20 @@ mod tests {
                 .iter()
                 .any(|g| g.id == playoff && g.stage == Stage::Playoff)
         );
+    }
+
+    #[test]
+    fn rejects_duplicate_players_and_unbalanced_sides() {
+        let team = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let mut game = fixture(team, id).expect("valid match fixture");
+        let first = game.players.first().expect("first player").puuid;
+        game.players.last_mut().expect("last player").puuid = first;
+        assert!(matches!(game.validate(team, id), Err(SyncError::Format)));
+
+        let mut game = fixture(team, id).expect("valid match fixture");
+        game.players.first_mut().expect("first player").team_id = super::TeamColor::Red;
+        assert!(matches!(game.validate(team, id), Err(SyncError::Format)));
     }
 
     #[test]
@@ -368,7 +439,7 @@ mod tests {
         );
         for queue in ["competitive", "custom", "unrated", "premier-practice", ""] {
             let mut game = fixture(team, id).expect("valid match fixture");
-            game.metadata.queue.id = queue.into();
+            game.metadata.queue = serde_json::from_value(json!({"id":queue})).expect("queue");
             assert!(game.validate(team, id).is_err());
         }
         let mut game = fixture(team, id).expect("valid match fixture");

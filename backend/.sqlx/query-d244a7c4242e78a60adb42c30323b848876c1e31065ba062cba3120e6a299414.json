@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.map, m.kind, m.custom_type, m.opponent, m.played_at,\n                  m.archived, m.rounds_for, m.rounds_against, m.duration_ms,\n                  ARRAY(SELECT p.user_id FROM match_participants p\n                        WHERE p.match_id = m.id ORDER BY p.user_id) AS \"participants!\"\n           FROM matches m\n           WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id = $1 END\n           ORDER BY played_at DESC, id LIMIT $2 OFFSET $3",
+  "query": "SELECT m.id, m.map, m.kind AS \"kind: Kind\", m.custom_type, m.opponent, m.played_at,\n                  m.archived, m.rounds_for, m.rounds_against, m.duration_ms,\n                  ARRAY(SELECT p.user_id FROM match_participants p\n                        WHERE p.match_id = m.id ORDER BY p.user_id) AS \"participants!\"\n           FROM matches m\n           WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id = $1 END\n           ORDER BY played_at DESC, id LIMIT $2 OFFSET $3",
   "describe": {
     "columns": [
       {
@@ -48,7 +48,7 @@
       },
       {
         "ordinal": 2,
-        "name": "kind",
+        "name": "kind: Kind",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -162,5 +162,5 @@
       null
     ]
   },
-  "hash": "1313f46dd17f04c472aa92da7fdc052f018c76f9ca9947af63a1a5399ec8ca2c"
+  "hash": "d244a7c4242e78a60adb42c30323b848876c1e31065ba062cba3120e6a299414"
 }

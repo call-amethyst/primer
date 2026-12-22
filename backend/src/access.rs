@@ -5,6 +5,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use strum::Display;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -24,24 +25,50 @@ pub enum Permission {
     Review,
 }
 
-#[must_use]
-pub fn allows(roles: &[String], permission: Permission) -> bool {
-    roles.iter().any(|role| match role.as_str() {
-        "admin" => true,
-        "manager" => matches!(permission, Permission::ManageMatches | Permission::Moderate),
-        "coach" => permission != Permission::Administer,
-        "captain" => matches!(
-            permission,
-            Permission::ManageMatches | Permission::Compose | Permission::Review
-        ),
-        "analyst" => permission == Permission::Review,
-        _ => false,
-    })
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, Debug, Deserialize, Serialize, ToSchema, sqlx::Type, Display,
+)]
+#[strum(serialize_all = "lowercase")]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Role {
+    Admin,
+    Manager,
+    Coach,
+    Captain,
+    Analyst,
+    Player,
+    Substitute,
 }
 
-pub(crate) async fn active_roles(pool: &PgPool, id: Uuid) -> Result<Vec<String>, Error> {
+impl Role {
+    pub(crate) fn labels(roles: &[Self]) -> Vec<String> {
+        roles.iter().map(ToString::to_string).collect()
+    }
+
+    const fn grants(self, permission: Permission) -> bool {
+        match self {
+            Self::Admin => true,
+            Self::Manager => matches!(permission, Permission::ManageMatches | Permission::Moderate),
+            Self::Coach => !matches!(permission, Permission::Administer),
+            Self::Captain => matches!(
+                permission,
+                Permission::ManageMatches | Permission::Compose | Permission::Review
+            ),
+            Self::Analyst => matches!(permission, Permission::Review),
+            Self::Player | Self::Substitute => false,
+        }
+    }
+}
+
+#[must_use]
+pub fn allows(roles: &[Role], permission: Permission) -> bool {
+    roles.iter().any(|role| role.grants(permission))
+}
+
+pub(crate) async fn active_roles(pool: &PgPool, id: Uuid) -> Result<Vec<Role>, Error> {
     sqlx::query_scalar!(
-        r#"SELECT roles::text[] AS "roles!" FROM users WHERE id = $1 AND enabled"#,
+        r#"SELECT roles::text[] AS "roles!: Vec<Role>" FROM users WHERE id = $1 AND enabled"#,
         id,
     )
     .fetch_optional(pool)
@@ -52,13 +79,13 @@ pub(crate) async fn active_roles(pool: &PgPool, id: Uuid) -> Result<Vec<String>,
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct Invite {
-    roles: Vec<String>,
+    roles: Vec<Role>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct Access {
-    roles: Vec<String>,
+    roles: Vec<Role>,
     enabled: bool,
 }
 
@@ -67,23 +94,15 @@ struct Member {
     id: Uuid,
     name: String,
     riot_name: String,
-    roles: Vec<String>,
+    roles: Vec<Role>,
     enabled: bool,
 }
 
-fn validate(roles: &[String]) -> Result<(), Error> {
+fn validate(roles: &[Role]) -> Result<(), Error> {
     let mut seen = std::collections::HashSet::new();
-    if roles.is_empty()
-        || roles.iter().any(|s| {
-            !matches!(
-                s.as_str(),
-                "admin" | "manager" | "coach" | "captain" | "player" | "substitute" | "analyst"
-            ) || !seen.insert(s)
-        })
-    {
-        return Err(Error::BadRequest);
-    }
-    Ok(())
+    (!roles.is_empty() && roles.iter().all(|role| seen.insert(role)))
+        .then_some(())
+        .ok_or(Error::BadRequest)
 }
 
 // All administrative mutations take the same transaction-scoped lock before
@@ -93,8 +112,8 @@ async fn admin(pool: &PgPool, id: Uuid) -> Result<sqlx::Transaction<'_, sqlx::Po
     sqlx::query!("SELECT 1 AS locked FROM pg_advisory_xact_lock(81823001)")
         .fetch_one(&mut *tx)
         .await?;
-    let roles: Vec<String> = sqlx::query_scalar!(
-        r#"SELECT roles::text[] AS "roles!" FROM users WHERE id = $1 AND enabled"#,
+    let roles: Vec<Role> = sqlx::query_scalar!(
+        r#"SELECT roles::text[] AS "roles!: Vec<Role>" FROM users WHERE id = $1 AND enabled"#,
         id,
     )
     .fetch_optional(&mut *tx)
@@ -119,7 +138,7 @@ async fn invite(
     sqlx::query!(
         "INSERT INTO invitations(token_hash,roles,issued_by) VALUES ($1,$2::text[],$3)",
         &token.hash(),
-        &input.roles,
+        &Role::labels(&input.roles),
         actor.id,
     )
     .execute(&mut *tx)
@@ -136,7 +155,7 @@ async fn members(
     let mut tx = admin(&state.pool, actor.id).await?;
     let rows = sqlx::query_as!(
         Member,
-        r#"SELECT id, name, riot_name, roles::text[] AS "roles!", enabled
+        r#"SELECT id, name, riot_name, roles::text[] AS "roles!: Vec<Role>", enabled
            FROM users ORDER BY name, id"#,
     )
     .fetch_all(&mut *tx)
@@ -160,7 +179,7 @@ async fn set_access(
         "UPDATE users SET enabled=$2, roles=$3::text[] WHERE id=$1",
         id,
         input.enabled,
-        &input.roles,
+        &Role::labels(&input.roles),
     )
     .execute(&mut *tx)
     .await?;
@@ -256,7 +275,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Permission, allows, validate};
+    use super::{Permission, Role, allows, validate};
 
     #[test]
     fn diagnostics_require_an_explicit_id() {
@@ -267,24 +286,29 @@ mod tests {
     }
 
     #[test]
+    fn roles_use_lowercase_names() {
+        let roles =
+            serde_json::from_str::<Vec<Role>>(r#"["admin","substitute"]"#).expect("valid roles");
+        assert_eq!(roles, [Role::Admin, Role::Substitute]);
+        assert!(serde_json::from_str::<Role>(r#""owner""#).is_err());
+        assert_eq!(serde_json::json!(Role::Captain), "captain");
+    }
+
+    #[test]
     fn roles_are_additive() {
-        let roles = vec![
-            "player".to_owned(),
-            "analyst".to_owned(),
-            "captain".to_owned(),
-        ];
+        let roles = [Role::Player, Role::Analyst, Role::Captain];
         assert!(allows(&roles, Permission::Review));
         assert!(allows(&roles, Permission::Compose));
         assert!(!allows(&roles, Permission::Administer));
         assert!(!allows(&roles, Permission::Moderate));
         assert!(validate(&[]).is_err());
-        assert!(validate(&["admin".to_owned(), "admin".to_owned()]).is_err());
+        assert!(validate(&[Role::Admin, Role::Admin]).is_err());
     }
 }
 
 #[cfg(test)]
 mod database_tests {
-    use super::{Access, set_access};
+    use super::{Access, Role, set_access};
     use crate::{
         AppState,
         auth::{
@@ -329,17 +353,14 @@ mod database_tests {
             });
             let input = Access {
                 enabled,
-                roles: vec!["player".into()],
+                roles: vec![Role::Player],
             };
             assert!(matches!(
                 set_access(actor, State(state.clone()), Path(id), Json(input)).await,
                 Err(Error::Conflict)
             ));
         }
-        assert_eq!(
-            super::active_roles(&pool, id).await?,
-            vec!["admin".to_owned()]
-        );
+        assert_eq!(super::active_roles(&pool, id).await?, vec![Role::Admin]);
         Ok(())
     }
 

@@ -2,6 +2,16 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::{Candidate, Report, Stage};
+use crate::matches::Kind;
+
+impl From<Stage> for Kind {
+    fn from(stage: Stage) -> Self {
+        match stage {
+            Stage::League => Self::Normal,
+            Stage::Playoff => Self::Playoff,
+        }
+    }
+}
 
 pub(super) async fn exists(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
@@ -17,10 +27,7 @@ pub(super) async fn store(
     game: Candidate,
     report: Report,
 ) -> Result<bool, sqlx::Error> {
-    let kind = match game.stage {
-        Stage::League => "normal",
-        Stage::Playoff => "playoff",
-    };
+    let kind = Kind::from(game.stage);
     let mut tx = pool.begin().await?;
     let id: Option<Uuid> = sqlx::query_scalar!(
         "INSERT INTO matches (riot_match_id, premier_team_id, kind, map, opponent, played_at,
@@ -29,7 +36,7 @@ pub(super) async fn store(
          ON CONFLICT (riot_match_id) DO NOTHING RETURNING id",
         game.id.to_string(),
         report.team,
-        kind,
+        kind.as_ref(),
         report.map,
         report.opponent,
         report.started,
