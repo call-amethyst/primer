@@ -81,6 +81,9 @@ impl SessionRepository {
         refresh_validity: Duration,
         tokens: &TokenPair,
     ) -> Result<Session, Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE")
+            .bind(user.id).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;
         let session = query_as!(
             Session,
             "INSERT INTO sessions 
@@ -96,8 +99,9 @@ impl SessionRepository {
             &tokens.access.hash(),
             &tokens.refresh.hash(),
         )
-        .fetch_one(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(session)
     }
 
@@ -125,7 +129,10 @@ impl SessionRepository {
         tokens: &TokenPair,
         access_validity: Duration,
     ) -> Result<Session, Error> {
-        query_as!(
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT id FROM users WHERE id=$1 AND enabled FOR SHARE")
+            .bind(user_id).fetch_optional(&mut *tx).await?.ok_or(Error::Unauthorized)?;
+        let session = query_as!(
             Session,
             "UPDATE sessions
         SET
@@ -152,9 +159,11 @@ impl SessionRepository {
             &tokens.refresh.hash(),
             PgInterval::try_from(access_validity).map_err(|_| Error::Internal)?,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?
-        .ok_or(Error::Unauthorized)
+        .ok_or(Error::Unauthorized)?;
+        tx.commit().await?;
+        Ok(session)
     }
 
     pub async fn sessions(&self, user: &User) -> Result<Vec<Session>, Error> {

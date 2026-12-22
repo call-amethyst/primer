@@ -21,20 +21,34 @@ impl UserRepository {
         Self { pool }
     }
 
+    pub async fn check_invitation(&self, digest: &[u8]) -> Result<(), Error> {
+        sqlx::query("SELECT 1 FROM invitations WHERE token_hash=$1 AND expires_at>now()")
+            .bind(digest).fetch_optional(&self.pool).await?.ok_or(Error::Forbidden)?;
+        Ok(())
+    }
+
     pub async fn insert(
         &self,
         name: &str,
         riot_name: &str,
         password_hash: &str,
+        digest: &[u8],
     ) -> Result<(), Error> {
+        let mut tx = self.pool.begin().await?;
+        let roles: Vec<String> = sqlx::query_scalar(
+            "DELETE FROM invitations WHERE token_hash=$1 AND expires_at>now() RETURNING roles::text[]")
+            .bind(digest).fetch_optional(&mut *tx).await?.ok_or(Error::Forbidden)?;
         query!(
             "INSERT INTO users (name, riot_name, password_hash) VALUES ($1, $2, $3)",
             name,
             riot_name,
             password_hash
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        sqlx::query("UPDATE users SET enabled=true, roles=$2::text[] WHERE riot_name=$1")
+            .bind(riot_name).bind(roles).execute(&mut *tx).await?;
+        tx.commit().await?;
         Ok(())
     }
 

@@ -6,6 +6,7 @@ pub mod ranking;
 pub mod user;
 
 pub mod app;
+mod access;
 mod crud;
 mod notes;
 

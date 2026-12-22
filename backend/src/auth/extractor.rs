@@ -27,7 +27,9 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
             let token = extract_bearer_token(auth.to_str().map_err(|_| Error::Unauthorized)?)
                 .ok_or(Error::Unauthorized)?;
             let token = Token::from_base_64(token).ok_or(Error::Unauthorized)?;
-            state.auth.authenticate(&token).await.map(AuthenticatedUser)
+            let user = state.auth.authenticate(&token).await?;
+            crate::access::active_roles(&state.pool, user.id).await?;
+            Ok(AuthenticatedUser(user))
         } else {
             Err(Error::Unauthorized)
         }

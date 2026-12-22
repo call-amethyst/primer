@@ -13,6 +13,10 @@ pub enum Error {
     NotFound,
     #[error("duplicate")]
     Duplicate,
+    #[error("forbidden")]
+    Forbidden,
+    #[error("conflict")]
+    Conflict,
     #[error("bad request")]
     BadRequest,
     #[error("internal")]
@@ -26,13 +30,17 @@ impl IntoResponse for Error {
             Self::Unauthorized => StatusCode::UNAUTHORIZED.into_response(),
             Self::NotFound => StatusCode::NOT_FOUND.into_response(),
             Self::BadRequest => StatusCode::BAD_REQUEST.into_response(),
-            Self::Duplicate => StatusCode::CONFLICT.into_response(),
+            Self::Forbidden => StatusCode::FORBIDDEN.into_response(),
+            Self::Conflict | Self::Duplicate => StatusCode::CONFLICT.into_response(),
         }
     }
 }
 
 impl From<sqlx::error::Error> for Error {
     fn from(value: sqlx::error::Error) -> Self {
+        if value.as_database_error().is_some_and(DatabaseError::is_foreign_key_violation) {
+            return Self::BadRequest;
+        }
         if value
             .as_database_error()
             .is_some_and(DatabaseError::is_unique_violation)

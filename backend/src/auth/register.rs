@@ -6,6 +6,7 @@ use crate::{AppState, error::Error};
 
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct RegisterRequest {
+    invitation: String,
     name: String,
     riot_name: String,
 
@@ -23,7 +24,7 @@ pub(crate) struct RegisterRequest {
     responses(
         (
             status = 204,
-            description = "Login successful",
+            description = "Registration successful",
         ),
         (
             status = 400,
@@ -45,7 +46,7 @@ pub(crate) async fn register(
 ) -> Result<impl IntoResponse, Error> {
     app_state
         .auth
-        .register(&request.name, &request.riot_name, request.password)
+        .register(&request.name, &request.riot_name, request.password, &request.invitation)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
