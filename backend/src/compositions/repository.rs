@@ -120,7 +120,8 @@ pub async fn presets(pool: &PgPool, map: Map) -> Result<Vec<Preset>, Error> {
         {
             duos.retain(|d| d.get("first_user").is_some() && d.get("second_user").is_some());
         }
-        let mut strategy: Strategy = serde_json::from_value(settings).map_err(|_| Error::Internal)?;
+        let mut strategy: Strategy =
+            serde_json::from_value(settings).map_err(|_| Error::Internal)?;
         for rule in Strategy::defaults(map).rules {
             if !strategy.rules.iter().any(|r| r.skill == rule.skill) {
                 strategy.rules.push(rule);

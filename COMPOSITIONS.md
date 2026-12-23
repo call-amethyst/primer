@@ -1,6 +1,6 @@
 # Planning a five-player lineup
 
-Run the [team hub](TEAM-HUB.md) and API together. Startup applies the new migration. Existing map rankings stay in place.
+Use a matching Team Hub frontend with this API. Startup applies the new migration. Existing map rankings stay in place.
 
 1. Each player opens **Rankings → Global** and rates their agents. A map rating takes precedence, including “Noch nie gespielt”. Clearing a map rating restores the global choice.
 2. Captains, coaches and admins open **Teamcomp** and choose a map and five players. Starting from **Spielplan** restricts the pool to confirmed attendees and uses the event map when known.
@@ -9,7 +9,7 @@ Run the [team hub](TEAM-HUB.md) and API together. Startup applies the new migrat
 
 ## Roles and preferred pairs
 
-**Teamcomp → Rollen und Synergien** sets hard limits, including for locked picks. New map defaults require exactly one controller and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. To play double controller set the controller maximum to two.
+**Teamcomp → Rollen & Duos** sets hard limits, including for locked picks. New map defaults require exactly one controller and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. To play double controller set the controller maximum to two.
 
 Select two players, then choose **Double Dash** to fill Jett and Waylay or select two agents manually. Click **Duo hinzufügen** and save a named strategy for this map. The two players can swap those agents. Substituting either player removes the bonus. Use locks if a specific player must take a particular agent. Each rule adds 1–10 points with a combined cap of ten.
 
@@ -27,7 +27,11 @@ These comparisons reflect correlations within this team's history. Opponent stre
 
 ## How to tune a map
 
-The defaults are starting estimates. Save named strategies for alternatives. Each of the 16 capabilities has a required minimum across the five picks, a target where extra coverage stops helping, a minimum for the strongest specialist and a relative priority from 0 to 10. A priority of zero skips scoring for that skill. Its minimum and specialist constraints still apply.
+**Map-Fokus** starts with two strengths per map. Smoke gets a small additional weight when it is outside those strengths. Other skills start at zero priority. Existing presets keep their priorities. Start from **Map-Standard** for the focused defaults. Use the strategy's excluded agent list to persist bans for the map. The profile also returns unavailable agents. Miks is always unavailable on Breeze, including manual locks.
+
+Coaches can set LineUp (Damage) and Deafen separately. Both start at zero. Info shortcuts set passive flank watch to 50 and forward recon to 100. Any integer from 0 to 100 can be entered.
+
+The defaults are starting estimates. Save named strategies for alternatives. Each of the 18 capabilities has a required minimum across the five picks, a target where extra coverage stops helping, a minimum for the strongest specialist and a relative priority from 0 to 10. A priority of zero skips scoring for that skill. Its minimum and specialist constraints still apply.
 
 For example, set smoke minimum to 100 and target to 150. Two agents rated 50 satisfy the minimum together. Add a specialist requirement of 80 to require one strong smoker. If there are no results, check the eligible pools, overlapping picks and minimums before widening player preferences.
 

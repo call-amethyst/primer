@@ -256,7 +256,7 @@ pub fn generate(
             )
         })
         .collect();
-    let mut best = Vec::<((u32,u32,u32,u64),ResultRow)>::new();
+    let mut best = Vec::<((u32, u32, u32, u64), ResultRow)>::new();
     let missing = assignments(request, choices, pairs, |state| {
         let Some((score, row)) = evaluate(
             state,
@@ -268,7 +268,7 @@ pub fn generate(
         ) else {
             return;
         };
-        let key = ordering(request.map,score,&row);
+        let key = ordering(request.map, score, &row);
         if best.len() == 5 && best.last().is_some_and(|b| b.0 >= key) {
             return;
         }
