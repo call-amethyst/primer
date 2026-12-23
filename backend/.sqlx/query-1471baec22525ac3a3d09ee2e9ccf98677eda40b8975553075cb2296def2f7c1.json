@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rankings(user_id,map,agent,rank) SELECT user_id,'BIND',agent,'NOTPLAYED' FROM global_rankings",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1471baec22525ac3a3d09ee2e9ccf98677eda40b8975553075cb2296def2f7c1"
+}

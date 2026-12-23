@@ -89,10 +89,12 @@ export class TeamComp {
   load() {
     return this.run(async () => {
       this.saved = await this.api.call<Saved[]>('/compositions');
+      if (this.api.team()?.compose || this.saved.some(s => s.event_id)) {
+        this.slots = await this.api.list<Slot>('/schedule');
+      }
       if (!this.api.team()?.compose) { this.tab = 'Gespeichert'; return; }
       this.maps = (await this.api.call<{maps:string[]}>('/maps')).maps;
       this.agents = (await this.api.call<{agents:string[]}>('/agents')).agents;
-      this.slots = await this.api.list<Slot>('/schedule');
       if (this.api.team()?.coach) {
         this.games = (await this.api.list<Game>('/matches')).filter(g => g.rounds_for != null);
       }
@@ -101,6 +103,7 @@ export class TeamComp {
     });
   }
 
+  eventFor(id: string) { return this.slots.find(s => s.id === id); }
   get slot() { return this.slots.find(s => s.id === this.event); }
   get pool() { return this.review ? this.played : this.agents; }
 

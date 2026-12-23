@@ -136,12 +136,17 @@ fn locks_and_exclusions() {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn observed_utility(pool: sqlx::PgPool) -> Result<(), crate::error::Error> {
-    use crate::{app::app_state, auth::extractor::{AuthenticatedUser,Identity}};
-    use axum::{Json,extract::State};
+    use crate::{
+        app::app_state,
+        auth::extractor::{AuthenticatedUser, Identity},
+    };
+    use axum::{Json, extract::State};
     let id = sqlx::query_scalar!(
         "INSERT INTO users(name,riot_name,password_hash,roles,enabled)
          VALUES('Coach','Coach','test',ARRAY['coach'],true) RETURNING id"
-    ).fetch_one(&pool).await?;
+    )
+    .fetch_one(&pool)
+    .await?;
     let game = sqlx::query_scalar!(
         "INSERT INTO matches(kind,map,opponent,played_at,riot_match_id,premier_team_id,rounds_for,rounds_against,duration_ms)
          VALUES('normal','BIND','Team',now(),'fixture',gen_random_uuid(),13,9,1800000) RETURNING id"
@@ -151,15 +156,27 @@ async fn observed_utility(pool: sqlx::PgPool) -> Result<(), crate::error::Error>
          VALUES($1,1,true,$2,'KAY/O',0,0,0,0,0)",game,id
     ).execute(&pool).await?;
     let state = app_state(pool.clone());
-    for value in [90,40] {
-        let actor = AuthenticatedUser(Identity{id,name:String::new(),riot_name:String::new()});
-        let input = super::Edit{agent:Agent::KAYO,skill:Skill::Flash,value,match_id:Some(game)};
-        super::edit(actor,State(state.clone()),Json(input)).await?;
+    for value in [90, 40] {
+        let actor = AuthenticatedUser(Identity {
+            id,
+            name: String::new(),
+            riot_name: String::new(),
+        });
+        let input = super::Edit {
+            agent: Agent::KAYO,
+            skill: Skill::Flash,
+            value,
+            match_id: Some(game),
+        };
+        super::edit(actor, State(state.clone()), Json(input)).await?;
     }
-    for (map,expected) in [(Map::Bind,(80,1)),(Map::Haven,(100,0))] {
-        let ratings = repository::ratings(&pool,map).await?;
-        let row=ratings.iter().find(|r|r.agent==Agent::KAYO&&r.skill==Skill::Flash).ok_or(crate::error::Error::Internal)?;
-        assert_eq!((row.value,row.samples),expected);
+    for (map, expected) in [(Map::Bind, (80, 1)), (Map::Haven, (100, 0))] {
+        let ratings = repository::ratings(&pool, map).await?;
+        let row = ratings
+            .iter()
+            .find(|r| r.agent == Agent::KAYO && r.skill == Skill::Flash)
+            .ok_or(crate::error::Error::Internal)?;
+        assert_eq!((row.value, row.samples), expected);
     }
     Ok(())
 }

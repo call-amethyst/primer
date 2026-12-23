@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO premier_scores(match_id,slot,ours,user_id,agent,kills,deaths,assists,score,damage)\n         VALUES($1,1,true,$2,'KAY/O',0,0,0,0,0)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75ad42fcbc9c77d21fb622502655a8152f4fa7f0cddb4ab2dd42be413d2f69ba"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users(name,riot_name,password_hash,roles,enabled)\n         VALUES('Coach','Coach','test',ARRAY['coach'],true) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "684784d3880146ce1a7b142b1eeb11715c74c0456ae34b31e3133b05ac465ede"
+}

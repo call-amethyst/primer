@@ -53,7 +53,7 @@ export class Login {
       this.password = '';
       const next = this.route.snapshot.queryParamMap.get('next') ?? '';
       const allowed = ['/team', '/rankings', '/matches', '/schedule', '/compositions'].includes(next) ||
-        /^\/schedule\?event=[a-f0-9-]{36}$/i.test(next);
+        /^\/(?:schedule|compositions)\?event=[a-f0-9-]{36}$/i.test(next);
       await this.router.navigateByUrl(allowed ? next : '/matches');
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;

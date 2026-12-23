@@ -22,7 +22,11 @@
             <h2>{{ c.name }} · {{ c.map }}</h2>
             @if (me.compose) { <button class="hub-danger" (click)="remove(c)">Löschen</button> }
           </div>
-          @if (c.event_id) { <small>Termin · {{ c.event_id }}</small> }
+          @if (c.event_id) {
+            @if (eventFor(c.event_id); as date) {
+              <small>{{ date.starts_at | date:'dd.MM.yy HH:mm' }} · {{ date.opponent || 'Premier' }}</small>
+            } @else { <small>Termin nicht mehr im Spielplan</small> }
+          }
           <div class="picks">
             @for (p of c.picks; track p.user_id) {
               <div><ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" /></div>
