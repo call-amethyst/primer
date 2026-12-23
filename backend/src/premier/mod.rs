@@ -1,6 +1,7 @@
 //! Single-team Premier imports. Only the adapter knows the upstream wire format.
 mod henrik;
 mod repository;
+mod schedule;
 
 use std::{collections::HashSet, time::Duration};
 
@@ -71,6 +72,10 @@ pub enum SyncError {
 }
 
 trait PremierProvider: Send + Sync {
+    fn windows(
+        &self,
+        team: Uuid,
+    ) -> impl Future<Output = Result<Vec<schedule::Window>, SyncError>> + Send;
     fn history(&self, team: Uuid)
     -> impl Future<Output = Result<Vec<Candidate>, SyncError>> + Send;
     fn report(
@@ -98,6 +103,14 @@ pub fn start(pool: &PgPool) -> Result<(), SyncError> {
     let pool = pool.clone();
     let _worker = tokio::spawn(async move {
         loop {
+            if let Err(error) = refresh_schedule(&pool, &provider, team).await {
+                eprintln!("Premier schedule: {error}");
+                if matches!(error, SyncError::Http(401 | 403 | 429)) {
+                    tokio::time::sleep(Duration::from_mins(15)).await;
+                    continue;
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(3)).await;
             match sync(&pool, &provider, team).await {
                 Ok(count) => eprintln!("Premier sync: {count} new matches"),
                 Err(error) => eprintln!("Premier sync: {error}"),
@@ -105,6 +118,16 @@ pub fn start(pool: &PgPool) -> Result<(), SyncError> {
             tokio::time::sleep(Duration::from_mins(15)).await;
         }
     });
+    Ok(())
+}
+
+async fn refresh_schedule(
+    pool: &PgPool,
+    provider: &impl PremierProvider,
+    team: Uuid,
+) -> Result<(), SyncError> {
+    let windows = provider.windows(team).await?;
+    schedule::replace(pool, team, &windows).await?;
     Ok(())
 }
 

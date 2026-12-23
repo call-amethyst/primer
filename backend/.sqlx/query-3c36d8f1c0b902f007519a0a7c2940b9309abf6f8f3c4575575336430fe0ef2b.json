@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attendance(window_id,user_id,status) VALUES($1,$2,'available')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c36d8f1c0b902f007519a0a7c2940b9309abf6f8f3c4575575336430fe0ef2b"
+}

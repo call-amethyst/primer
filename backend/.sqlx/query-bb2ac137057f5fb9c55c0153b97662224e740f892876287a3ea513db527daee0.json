@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            (SELECT id FROM matches WHERE id=$1 AND NOT archived AND premier_team_id IS NULL\n                AND played_at > statement_timestamp() FOR SHARE) AS \"match_id?\",\n            (SELECT id FROM premier_windows WHERE id=$1 AND active\n                AND starts_at > statement_timestamp() FOR SHARE) AS \"window_id?\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "match_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "window_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "bb2ac137057f5fb9c55c0153b97662224e740f892876287a3ea513db527daee0"
+}
