@@ -12,7 +12,7 @@ interface Evidence extends Duo { record: {games: number; wins: number; losses: n
 interface Strategy { excluded: string[]; auto_tune: boolean; roles: Limit[]; duos: Duo[]; rules: Rule[]; weights: Record<string, number> }
 interface Rating { agent: string; skill: string; baseline: number; value: number; samples: number }
 interface Profile { unavailable: string[]; agent_roles: Record<string,string>; ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
-interface Slot { id: string; map: string | null; starts_at: string; opponent: string | null; kind: string }
+interface Slot { id: string; premier: boolean; map: string | null; starts_at: string; opponent: string | null; kind: string }
 interface Game { id: string; map: string; opponent: string | null; played_at: string; rounds_for: number | null }
 interface Pick { user_id: string; agent: string }
 interface Saved { id: string; name: string; map: string; event_id: string | null; picks: Pick[] }

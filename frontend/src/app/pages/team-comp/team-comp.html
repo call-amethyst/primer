@@ -25,7 +25,7 @@
           </div>
           @if (c.event_id) {
             @if (eventFor(c.event_id); as date) {
-              <small>{{ date.starts_at | date:'dd.MM.yy HH:mm' }} · {{ date.opponent || 'Premier' }}</small>
+              <small>{{ date.starts_at | date:'dd.MM.yy HH:mm' }} · {{ date.opponent || (date.premier ? 'Premier' : 'Gegner offen') }}</small>
             } @else { <small>Termin nicht mehr im Spielplan</small> }
           }
           <div class="picks">
@@ -42,7 +42,7 @@
           <select [ngModel]="event" (ngModelChange)="changeEvent($event)">
             <option value="">Freie Planung</option>
             @for (s of slots; track s.id) {
-              <option [value]="s.id">{{ s.starts_at | date:'dd.MM. HH:mm' }} · {{ s.opponent || s.kind }} · {{ s.map || 'Map offen' }}</option>
+              <option [value]="s.id">{{ s.starts_at | date:'dd.MM. HH:mm' }} · {{ s.opponent || (s.premier ? s.kind : 'Gegner offen') }} · {{ s.map || 'Map offen' }}</option>
             }
           </select>
         </label>
@@ -299,7 +299,7 @@
             <option value="">Grundwerte für alle Maps</option>
             @for (game of games; track game.id) {
               @if (game.map===map) {
-                <option [value]="game.id">{{ game.played_at | date:'dd.MM.yy HH:mm' }} · {{ game.opponent }}</option>
+                <option [value]="game.id">{{ game.played_at | date:'dd.MM.yy HH:mm' }} · {{ game.opponent || 'Gegner offen' }} · {{ game.map }}</option>
               }
             }
           </select>

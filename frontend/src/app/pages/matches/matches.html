@@ -1,45 +1,48 @@
 @if (api.team(); as me) {
   <div class="hub-grid" [attr.aria-busy]="busy()">
-    <section class="hub-panel hub-stack">
-      <div class="hub-row">
+    <section class="hub-panel hub-stack" aria-label="Matchauswahl">
+      <div class="hub-row toolbar">
         <h1>Matches</h1>
-        <a routerLink="/schedule" class="hub-muted">Spielplan →</a>
         @if (me.manage_matches) {
           <button [disabled]="busy() || !!draft() || !maps().length" (click)="edit()">+ Neu</button>
         }
       </div>
+      <div class="hub-row toolbar">
+        <a routerLink="/schedule">Spielplan →</a>
+        <button class="hub-quiet compact" [disabled]="busy()" (click)="refresh()">Aktualisieren</button>
+      </div>
       <div class="games">
         @for (g of games(); track g.id) {
-          <button class="game" [attr.aria-current]="g.id === current()?.id ? 'true' : null" [class.hub-quiet]="g.id !== current()?.id" [disabled]="busy()" (click)="open(g.id)">
+          <button class="game hub-quiet" [attr.aria-current]="!draft() && g.id === current()?.id ? 'true' : null"
+            [disabled]="busy()" (click)="open(g.id)">
             @if (art.get(g.map); as image) {
               <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
             }
             <span class="game-copy">
-              <strong>{{ g.opponent || 'Gegner offen' }} · {{ g.map }}</strong>
-            @if (g.rounds_for != null) {
-              <strong>Premier · {{ result(g) }} {{ g.rounds_for }} : {{ g.rounds_against }}</strong>
-            }
-              <small>{{ g.custom_type || kinds[g.kind] }} · {{ g.played_at | date:'dd.MM.yy HH:mm' }}</small>
+              <strong>{{ g.opponent || 'Gegner offen' }}</strong>
+              <span>{{ g.map }} · {{ g.custom_type || kinds[g.kind] }}</span>
+              <time [attr.datetime]="g.played_at">{{ g.played_at | date:'dd.MM.yy · HH:mm' }}</time>
+              @if (g.rounds_for != null) {
+                <strong>{{ result(g) }} {{ g.rounds_for }} : {{ g.rounds_against }}</strong>
+              }
             </span>
           </button>
         } @empty { <p>{{ busy() ? 'Laden …' : 'Keine aktiven Matches.' }}</p> }
       </div>
-      <button class="hub-quiet" [disabled]="busy()" (click)="refresh()">Aktualisieren</button>
       <details>
         <summary>Archiviertes Match öffnen</summary>
         <form class="hub-stack" ngNativeValidate (ngSubmit)="open(lookup)">
           <label>Match-ID<input name="lookup" required [(ngModel)]="lookup"></label>
-          <button [disabled]="busy()">Öffnen</button>
+          <button class="hub-quiet" [disabled]="busy() || !lookup.trim()">Öffnen</button>
         </form>
       </details>
     </section>
-    <section class="hub-panel hub-stack">
+    <section class="hub-panel hub-stack details" tabindex="-1" aria-label="Matchdetails">
       @if (draft(); as d) {
         <h2>{{ editing ? 'Match bearbeiten' : 'Neues Match' }}</h2>
         <form ngNativeValidate (ngSubmit)="save(d)">
           <fieldset class="hub-stack" [disabled]="busy()">
-            <label>Gegner · optional<input name="opponent" placeholder="Noch offen" maxlength="100" [(ngModel)]="d.opponent"></label>
-            <div class="hub-row">
+            <div class="fields">
               <label>Spieltyp<select name="kind" [(ngModel)]="d.kind">
                 @for (k of choices; track k) { <option [value]="k">{{ kinds[k] }}</option> }
               </select></label>
@@ -48,37 +51,55 @@
             @if (d.kind === 'other') {
               <label>Eigener Spieltyp<input name="custom" required maxlength="100" [(ngModel)]="d.custom_type"></label>
             }
-            <fieldset class="map-grid">
-              <legend>Map</legend>
-              @for (m of maps(); track m) {
-                <button type="button" class="game" [class.hub-quiet]="d.map !== m" [attr.aria-pressed]="d.map === m" (click)="d.map = m">
-                  @if (art.get(m); as image) {
-                    <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
-                  }
-                  {{ m }}
-                </button>
+            <div class="hub-row toolbar opponent">
+              @if (d.opponent === null) {
+                <strong>Gegner offen</strong>
+                <button class="hub-quiet" type="button" (click)="d.opponent = ''">Gegner eintragen</button>
+              } @else {
+                <label>Gegner · optional<input name="opponent" placeholder="Teamname" maxlength="100" [(ngModel)]="d.opponent"></label>
+                <button class="hub-quiet" type="button" (click)="d.opponent = null">Offen lassen</button>
               }
+            </div>
+            <fieldset>
+              <legend>Map · {{ d.map }}</legend>
+              <div class="map-grid">
+                @for (m of maps(); track m) {
+                  <button type="button" class="map-choice hub-quiet" [attr.aria-pressed]="d.map === m" (click)="d.map = m">
+                    @if (art.get(m); as image) {
+                      <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
+                    }
+                    <span>{{ d.map === m ? '✓ ' : '' }}{{ m }}</span>
+                  </button>
+                }
+              </div>
             </fieldset>
-            <fieldset class="hub-row">
+            <fieldset>
               <legend>Aufstellung · optional</legend>
-              @for (p of me.teammates; track p.id) {
-                <label class="hub-check"><input type="checkbox" [checked]="d.participants.includes(p.id)" (change)="toggle(d, p.id)">{{ p.name }}</label>
-              }
+              <div class="hub-row">
+                @for (p of me.teammates; track p.id) {
+                  <label class="hub-check"><input type="checkbox" [checked]="d.participants.includes(p.id)" (change)="toggle(d, p.id)">{{ p.name }}</label>
+                } @empty { <small>Keine Spieler verfügbar</small> }
+              </div>
             </fieldset>
-            <div class="hub-row">
-              <button>Speichern</button>
+            <div class="hub-row actions">
+              <button type="submit">Speichern</button>
               <button type="button" class="hub-quiet" (click)="draft.set(null); error.set('')">Abbrechen</button>
             </div>
           </fieldset>
         </form>
       } @else {
         @if (current(); as g) {
-        <div>
-          <small>{{ g.custom_type || kinds[g.kind] }} · {{ g.played_at | date:'dd.MM.yyyy HH:mm' }}</small>
+        <div class="banner">
+          @if (art.get(g.map); as image) {
+            <img [src]="image" alt="" referrerpolicy="no-referrer" (error)="$any($event.target).hidden = true">
+          }
+          <time [attr.datetime]="g.played_at">{{ g.custom_type || kinds[g.kind] }} · {{ g.played_at | date:'dd.MM.yyyy · HH:mm' }}</time>
           <h2>{{ g.opponent ? 'vs. ' + g.opponent : 'Gegner offen' }} · {{ g.map }}</h2>
-          <small>{{ g.id }}</small>
+        </div>
+        <div class="hub-row toolbar">
+          <details><summary>Match-ID</summary><code>{{ g.id }}</code></details>
           @if (upcoming(g)) {
-            <p><a routerLink="/schedule" [queryParams]="{ event: g.id }">Verfügbarkeit angeben →</a></p>
+            <a routerLink="/schedule" [queryParams]="{ event: g.id }">Verfügbarkeit angeben →</a>
           }
         </div>
         @if (g.rounds_for != null) {
@@ -115,7 +136,7 @@
         </p>
         }
         @if (me.manage_matches && !g.archived) {
-          <div class="hub-row">
+          <div class="hub-row actions">
             @if (g.rounds_for == null) {
               <button class="hub-quiet" [disabled]="busy()" (click)="edit(g)">Bearbeiten</button>
             }
@@ -129,7 +150,7 @@
             <p style="white-space:pre-wrap">{{ c.content }}</p>
             <div class="hub-row">
               @if (me.id === c.user_id && !g.archived) {
-                <button class="hub-quiet" [disabled]="busy() || !!content" (click)="compose(c); focusEditor()">Bearbeiten</button>
+                <button class="hub-quiet" [disabled]="busy() || !!commentId || !!content.trim()" (click)="compose(c); focusEditor()">Bearbeiten</button>
               }
               @if (me.id === c.user_id || me.moderate) {
                 <button class="hub-danger" [disabled]="busy()" (click)="remove(g,c)">Löschen</button>
@@ -142,7 +163,7 @@
         } @else {
           <form ngNativeValidate class="hub-stack" (ngSubmit)="post(g)">
             <label>{{ commentId ? 'Kommentar bearbeiten' : 'Für das ganze Team sichtbar' }}
-              <textarea name="content" rows="3" required maxlength="5000" [(ngModel)]="content" [disabled]="busy()"></textarea>
+              <textarea placeholder="Was ist euch im Spiel aufgefallen?" name="content" rows="3" required maxlength="5000" [(ngModel)]="content" [disabled]="busy()"></textarea>
             </label>
             <div class="hub-row">
               <button [disabled]="busy() || !content.trim()">{{ commentId ? 'Speichern' : 'Kommentieren' }}</button>

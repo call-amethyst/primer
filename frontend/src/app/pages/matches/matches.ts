@@ -1,12 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, ElementRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, Injector, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../api';
 import { Artwork } from '../../artwork';
 
 interface Draft {
-  opponent: string;
+  opponent: string | null;
   played_at: string;
   map: string;
   kind: string;
@@ -23,8 +23,7 @@ interface Score {
   score: number;
   damage: number;
 }
-interface Game extends Omit<Draft, 'opponent'> {
-  opponent: string | null;
+interface Game extends Draft {
   id: string;
   archived: boolean;
   rounds_for: number | null;
@@ -43,6 +42,16 @@ interface Comment { id: string; user_id: string; content: string; created_at: st
 export class Matches {
   api = inject(Api);
   private host = inject(ElementRef);
+  private injector = inject(Injector);
+
+  private showDetails() {
+    afterNextRender(() => {
+      const panel = this.host.nativeElement.querySelector('.details');
+      panel?.focus({ preventScroll: true });
+      panel?.scrollIntoView({ block: 'start' });
+    }, { injector: this.injector });
+  }
+
   focusEditor() { this.host.nativeElement.querySelector('textarea')?.focus(); }
   art = inject(Artwork);
   kinds: Record<string, string> = { scrim: 'Scrim', normal: 'Match', playoff: 'Playoff', other: 'Sonstiges' };
@@ -118,7 +127,10 @@ export class Matches {
 
   open(id: string) {
     if ((this.draft() || this.content.trim()) && !confirm('Entwurf verwerfen?')) return;
-    return this.run(() => this.select(id.trim()));
+    return this.run(async () => {
+      await this.select(id.trim());
+      this.showDetails();
+    });
   }
 
   refresh() {
@@ -133,11 +145,12 @@ export class Matches {
     this.editing = game?.id ?? '';
     const time = game ? new Date(game.played_at) : defaultTime;
     this.draft.set({
-      opponent: game?.opponent ?? '', map: game?.map ?? this.maps()[0],
+      opponent: game?.opponent ?? null, map: game?.map ?? this.maps()[0],
       played_at: new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 19),
       kind: game?.kind ?? 'scrim', custom_type: game?.custom_type ?? '',
       participants: [...(game?.participants ?? [])],
     });
+    this.showDetails();
   }
 
   toggle(draft: Draft, id: string) {
@@ -149,7 +162,7 @@ export class Matches {
   save(draft: Draft) {
     return this.run(async () => {
       const input = {
-        ...draft, opponent: draft.opponent.trim() || null, played_at: new Date(draft.played_at).toISOString(),
+        ...draft, opponent: draft.opponent?.trim() || null, played_at: new Date(draft.played_at).toISOString(),
         custom_type: draft.kind === 'other' ? draft.custom_type?.trim() : null,
       };
       let id = this.editing;
@@ -157,11 +170,14 @@ export class Matches {
       else id = await this.api.call<string>('/matches', 'POST', input);
       this.draft.set(null);
       await this.reload(id);
+      this.showDetails();
     });
   }
 
   archive(game: Game) {
-    if (!confirm('Match archivieren? Es bleibt per ID lesbar.')) return;
+    if (!confirm(this.content.trim()
+      ? 'Kommentarentwurf verwerfen und Match archivieren?'
+      : 'Match archivieren? Es bleibt per ID lesbar.')) return;
     return this.run(async () => {
       await this.api.command('/matches/' + game.id, 'DELETE');
       await this.reload(game.id);
