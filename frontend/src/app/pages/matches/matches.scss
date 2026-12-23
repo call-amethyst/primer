@@ -1,10 +1,18 @@
-.game { display: grid; gap: .25rem; padding: .65rem; border-radius: 1rem; text-align: left; }
-.game img { width: 100%; height: 3.25rem; object-fit: cover; border-radius: .65rem; }
-.game:not(.hub-quiet) small { color: white; }
-.games { max-height: 60vh; overflow-y: auto; padding: .3rem; }
-.map-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); }
+.games { display: flex; flex-direction: column; gap: .6rem; max-height: 60vh; overflow-y: auto; padding: .3rem; }
+.game {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; width: 100%; height: auto;
+  min-width: 0; gap: .45rem; padding: .65rem; border-radius: 1rem; text-align: left;
+  white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
+}
+.games .game { flex: 0 0 auto; }
+.game-copy { display: grid; gap: .22rem; min-width: 0; }
+.game img { width: 100%; height: clamp(3rem, 6vw, 5rem); object-fit: cover; border-radius: .65rem; }
+.game[aria-current=true] small { color: white; }
+fieldset { min-width: 0; }
+form label { min-width: 0; max-width: 100%; }
+.map-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit,minmax(min(7rem,100%),1fr)); }
 article button { padding: .3rem .8rem; min-height: 2rem; font-size: .9rem; }
-@media(max-width: 760px) { .games { max-height: 14rem; } }
+@media(max-width: 760px) { .games { max-height: 17rem; } .games .game:has(img:not([hidden])) { grid-template-columns: 24% minmax(0,1fr); align-items: center; } }
 .scoreboard { overflow-x: auto; font-variant-numeric: tabular-nums; }
 table { width: 100%; text-align: right; }
 caption, th:first-child { text-align: left; }

@@ -15,7 +15,7 @@ describe('TeamComp', () => {
         if (path === '/maps') return {maps:['BIND']};
         if (path === '/agents') return {agents:['JETT','SOVA']};
         if (path === '/compositions/generate') return {results:[],missing:[]};
-        return {ratings:[],presets:[],defaults:{auto_tune:true,roles:[{role:"controller",min:0,max:5}],duos:[],rules:[],weights:{comfort:15}}};
+        return {unavailable:["MIKS"],ratings:[],presets:[],defaults:{excluded:[],auto_tune:true,roles:[{role:"controller",min:0,max:5}],duos:[],rules:[],weights:{comfort:15,coverage:50,performance:20,experience:10,familiarity:5}}};
       }),
       list: vi.fn().mockResolvedValue([]),
     };
@@ -65,6 +65,20 @@ describe('TeamComp', () => {
     page.applyPreset('');
     expect(page.settings!.duos).toHaveLength(0);
     expect(page.invalidLimits).toBe(false);
+  });
+
+  it('keeps map bans, preset exclusions and temporary bans separate', async () => {
+    const {fixture,page} = setup();
+    await fixture.whenStable();
+    page.locks = {'0':'JETT'};
+    page.toggle(page.settings!.excluded,'JETT');
+    expect(page.locks['0']).toBeUndefined();
+    page.toggle(page.bans,'SOVA');
+    expect(page.blocked).toEqual(['MIKS','JETT','SOVA']);
+    page.applyPreset('');
+    expect(page.blocked).toEqual(['MIKS','SOVA']);
+    await page.changeMap('HAVEN');
+    expect(page.blocked).toEqual(['MIKS']);
   });
 
   it('keeps saved lineups visible without exposing coach tools', async () => {

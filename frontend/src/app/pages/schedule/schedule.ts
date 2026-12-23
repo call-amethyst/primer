@@ -76,7 +76,7 @@ export class Schedule {
 
   title(slot: EventSlot) {
     const kind = slot.custom_type || kinds[slot.kind];
-    return slot.premier ? 'Premier · ' + kind : kind + ' gegen ' + slot.opponent;
+    return slot.premier ? 'Premier · ' + kind : slot.opponent ? kind + ' gegen ' + slot.opponent : kind + ' · Gegner offen';
   }
 
   date(iso: string) { return day.format(new Date(iso)); }

@@ -23,7 +23,8 @@ interface Score {
   score: number;
   damage: number;
 }
-interface Game extends Draft {
+interface Game extends Omit<Draft, 'opponent'> {
+  opponent: string | null;
   id: string;
   archived: boolean;
   rounds_for: number | null;
@@ -148,7 +149,7 @@ export class Matches {
   save(draft: Draft) {
     return this.run(async () => {
       const input = {
-        ...draft, opponent: draft.opponent.trim(), played_at: new Date(draft.played_at).toISOString(),
+        ...draft, opponent: draft.opponent.trim() || null, played_at: new Date(draft.played_at).toISOString(),
         custom_type: draft.kind === 'other' ? draft.custom_type?.trim() : null,
       };
       let id = this.editing;
