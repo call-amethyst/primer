@@ -84,6 +84,29 @@ fn comfort_and_utility() {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn plan_before_replies(pool: sqlx::PgPool) -> Result<(), crate::error::Error> {
+    let (mut request, choices) = fixture();
+    for c in &choices {
+        sqlx::query!("INSERT INTO users(id,name,riot_name,password_hash,enabled) VALUES($1,$2::text,$2::text,'test',true)",c.user_id,c.user_id.to_string()).execute(&pool).await?;
+    }
+    let id = sqlx::query_scalar!(
+        "INSERT INTO matches(kind,map,opponent,played_at)
+             VALUES('scrim','BIND','Visitors',now()+interval '1 day') RETURNING id"
+    )
+    .fetch_one(&pool)
+    .await?;
+    request.event_id = Some(id);
+    repository::choices(&pool, &request).await?;
+
+    request.map = Map::Breeze;
+    assert!(matches!(
+        repository::choices(&pool, &request).await,
+        Err(crate::error::Error::Conflict)
+    ));
+    Ok(())
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn global_fallback(pool: sqlx::PgPool) -> Result<(), crate::error::Error> {
     let (request, choices) = fixture();
     for c in &choices {
