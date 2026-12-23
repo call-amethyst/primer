@@ -43,8 +43,8 @@ pub async fn choices(pool: &PgPool, input: &Request) -> Result<Vec<Choice>, Erro
    LEFT JOIN global_rankings g ON g.user_id=u.id AND g.agent=a.agent
    LEFT JOIN history h ON h.user_id=u.id AND h.agent=a.agent
    WHERE u.enabled AND u.id=ANY($2) AND ($3::uuid IS NULL OR EXISTS(
-     SELECT 1 FROM upcoming_events e JOIN attendance t ON t.event_id=e.id
-     WHERE e.id=$3 AND (e.map IS NULL OR e.map=$1) AND t.user_id=u.id AND t.status='available'))
+     SELECT 1 FROM upcoming_events e
+     WHERE e.id=$3 AND (e.map IS NULL OR e.map=$1)))
    ORDER BY u.id,a.agent"#,
         input.map,
         &ids,

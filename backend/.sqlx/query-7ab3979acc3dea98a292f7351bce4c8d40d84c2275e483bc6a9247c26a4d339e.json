@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "WITH history AS (\n   SELECT user_id, agent, count(*) AS games,\n     sum((CASE WHEN map=$1 THEN 2 ELSE 1 END) *\n         (CASE WHEN played_at>now()-interval '90 days' THEN 2 ELSE 1 END)) AS units\n   FROM team_agent_history WHERE user_id=ANY($2) GROUP BY user_id,agent)\n   SELECT u.id AS user_id, a.agent AS \"agent!\", coalesce(r.rank,g.rank) AS \"rank?: Rank\",\n          coalesce(h.games,0) AS \"games!\",\n          (50+round(50.0*coalesce(h.units,0)/(10+coalesce(h.units,0))))::integer AS \"experience!\"\n   FROM users u CROSS JOIN unnest(enum_range(NULL::agent)) a(agent)\n   LEFT JOIN rankings r ON r.user_id=u.id AND r.agent=a.agent AND r.map=$1\n   LEFT JOIN global_rankings g ON g.user_id=u.id AND g.agent=a.agent\n   LEFT JOIN history h ON h.user_id=u.id AND h.agent=a.agent\n   WHERE u.enabled AND u.id=ANY($2) AND ($3::uuid IS NULL OR EXISTS(\n     SELECT 1 FROM upcoming_events e JOIN attendance t ON t.event_id=e.id\n     WHERE e.id=$3 AND (e.map IS NULL OR e.map=$1) AND t.user_id=u.id AND t.status='available'))\n   ORDER BY u.id,a.agent",
+  "query": "WITH history AS (\n   SELECT user_id, agent, count(*) AS games,\n     sum((CASE WHEN map=$1 THEN 2 ELSE 1 END) *\n         (CASE WHEN played_at>now()-interval '90 days' THEN 2 ELSE 1 END)) AS units\n   FROM team_agent_history WHERE user_id=ANY($2) GROUP BY user_id,agent)\n   SELECT u.id AS user_id, a.agent AS \"agent!\", coalesce(r.rank,g.rank) AS \"rank?: Rank\",\n          coalesce(h.games,0) AS \"games!\",\n          (50+round(50.0*coalesce(h.units,0)/(10+coalesce(h.units,0))))::integer AS \"experience!\"\n   FROM users u CROSS JOIN unnest(enum_range(NULL::agent)) a(agent)\n   LEFT JOIN rankings r ON r.user_id=u.id AND r.agent=a.agent AND r.map=$1\n   LEFT JOIN global_rankings g ON g.user_id=u.id AND g.agent=a.agent\n   LEFT JOIN history h ON h.user_id=u.id AND h.agent=a.agent\n   WHERE u.enabled AND u.id=ANY($2) AND ($3::uuid IS NULL OR EXISTS(\n     SELECT 1 FROM upcoming_events e\n     WHERE e.id=$3 AND (e.map IS NULL OR e.map=$1)))\n   ORDER BY u.id,a.agent",
   "describe": {
     "columns": [
       {
@@ -126,5 +126,5 @@
       null
     ]
   },
-  "hash": "3370f2233f286bbf76241b2c53a0a9a763ac05e21b01889656470cd14bb9bff3"
+  "hash": "7ab3979acc3dea98a292f7351bce4c8d40d84c2275e483bc6a9247c26a4d339e"
 }
