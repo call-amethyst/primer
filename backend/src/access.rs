@@ -232,6 +232,8 @@ struct Permissions {
     admin: bool,
     manage_matches: bool,
     moderate: bool,
+    compose: bool,
+    coach: bool,
 }
 
 fn developer(id: Uuid, configured: &str) -> bool {
@@ -254,6 +256,8 @@ async fn team_context(
             admin: allows(&roles, Permission::Administer),
             manage_matches: allows(&roles, Permission::ManageMatches),
             moderate: allows(&roles, Permission::Moderate),
+            compose: allows(&roles, Permission::Compose),
+            coach: roles.contains(&Role::Coach) || roles.contains(&Role::Admin),
         },
         diagnostics: developer(user.id, &developers),
         teammates: sqlx::query_as!(

@@ -3,6 +3,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use crate::AppState;
 
 pub mod create;
+pub(crate) mod global;
 pub mod delete;
 pub mod model;
 pub mod rankings;

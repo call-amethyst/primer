@@ -1,0 +1,130 @@
+//! Exact dynamic programming. For a fixed agent set and weakest rank,
+//! future utility and pair bonuses are identical across partial assignments.
+use super::model::{Choice,Coverage,Rating,Request,ResultRow,Strategy,Suggestions};
+use crate::valorant::{Agent,Rank};
+use std::collections::{BTreeMap,HashMap};
+use strum::IntoEnumIterator;
+
+pub type Pairs=HashMap<(Agent,Agent),u32>;
+
+const fn comfort(rank:Option<Rank>)->u32{
+ match rank{
+ Some(Rank::Main)=>100,Some(Rank::Good)=>80,Some(Rank::Average)=>50,
+ Some(Rank::Bad)=>20,None=>35,Some(Rank::NotPlayed)=>0,
+ }
+}
+
+fn eligible(request:&Request,choice:&Choice)->bool{
+ !request.bans.contains(&choice.agent)&&match choice.rank{
+ Some(Rank::Main|Rank::Good)=>true,
+ Some(Rank::Average)=>request.allow_average,
+ Some(Rank::Bad)=>request.allow_bad,
+ Some(Rank::NotPlayed)=>false,
+ None=>request.allow_unrated,
+ }
+}
+
+#[derive(Clone,Default)]
+struct Partial {
+ picks: Vec<Choice>,
+ comfort:u32,
+ experience:u32,
+}
+
+impl Partial{
+ fn quality(&self,s:&Strategy)->u32{
+ self.comfort.saturating_mul(u32::from(s.weights.comfort))
+ .saturating_add(self.experience.saturating_mul(u32::from(s.weights.experience)))
+ }
+}
+
+fn assignments(request:&Request,choices:&[Choice])->(Vec<Partial>,Vec<uuid::Uuid>){
+ let bits:HashMap<_,_>=Agent::iter().zip((0..64).map(|i|1_u64.wrapping_shl(i))).collect();
+ let mut states=BTreeMap::from([((0_u64,100_u32),Partial::default())]);
+ let mut missing=Vec::new();
+ for player in &request.players{
+ let pool:Vec<_>=choices.iter().filter(|c|c.user_id==player.user_id&&player.lock.is_none_or(|a|a==c.agent)&&eligible(request,c)).collect();
+ if pool.is_empty(){missing.push(player.user_id);}
+ let mut next=BTreeMap::new();
+ for ((mask,worst),partial) in &states{
+ for choice in &pool{
+ let Some(bit)=bits.get(&choice.agent) else {continue};
+ if mask & bit != 0 {continue;}
+ let points=comfort(choice.rank);
+ let key=(mask|bit,(*worst).min(points));
+ let mut candidate=Partial{comfort:partial.comfort.saturating_add(points),experience:partial.experience.saturating_add(choice.experience.unsigned_abs()),picks:Vec::new()};
+ if next.get(&key).is_some_and(|existing:&Partial|existing.quality(&request.strategy)>=candidate.quality(&request.strategy)){continue;}
+ candidate.picks.clone_from(&partial.picks);
+ candidate.picks.push(**choice);
+ next.insert(key,candidate);
+ }
+ }
+ states=next;
+ }
+ (states.into_values().collect(),missing)
+}
+
+fn familiarity(picks:&[Choice],pairs:&Pairs)->u32{
+ let mut total=0_u32;
+ for (i,p) in picks.iter().enumerate(){
+ for q in picks.iter().take(i){
+ let count=pairs.get(&(p.agent,q.agent)).or_else(||pairs.get(&(q.agent,p.agent))).copied().unwrap_or_default();
+ total=total.saturating_add(count.min(5).saturating_mul(10));
+ }
+ }
+ 50_u32.saturating_add(total/10)
+}
+
+type Values=HashMap<(Agent,super::model::Skill),u32>;
+
+fn evaluate(partial:Partial,s:&Strategy,values:&Values,pairs:&Pairs)->Option<(u32,ResultRow)>{
+ let mut points=0_u32;
+ let mut priorities=0_u32;
+ let mut breakdown=Vec::new();
+ for rule in &s.rules {
+ let mut total=0_u32;
+ let mut best=0_u32;
+ for p in &partial.picks{
+ let value=values.get(&(p.agent,rule.skill)).copied().unwrap_or_default();
+ total=total.saturating_add(value);
+ best=best.max(value);
+ }
+ if total<u32::from(rule.minimum)||best<u32::from(rule.specialist){return None;}
+ let target=u32::from(rule.target);
+ let priority=u32::from(rule.priority);
+ let fraction=total.min(target).saturating_mul(100).checked_div(target)?;
+ points=points.saturating_add(priority.saturating_mul(fraction));
+ priorities=priorities.saturating_add(priority);
+ breakdown.push(Coverage{skill:rule.skill,total,target:rule.target});
+ }
+ let coverage=points.checked_div(priorities).unwrap_or_default();
+ let familiarity=familiarity(&partial.picks,pairs);
+ let w=&s.weights;
+ let tactical=if priorities==0{0}else{w.coverage};
+ let divisor=[w.comfort,tactical,w.experience,w.familiarity].into_iter().map(u32::from).sum::<u32>().saturating_mul(5);
+ let worst=partial.picks.iter().map(|p|comfort(p.rank)).min()?;
+ let bonus=coverage.saturating_mul(u32::from(tactical)).saturating_add(familiarity.saturating_mul(u32::from(w.familiarity)));
+ let raw=partial.quality(s).saturating_add(bonus.saturating_mul(5));
+ // Deduct up to ten points for a player outside the comfortable tiers.
+ let penalty=(80_u32.saturating_sub(worst)/6).saturating_mul(divisor);
+ let score=raw.saturating_sub(penalty);
+ Some((score,ResultRow{score:score.checked_div(divisor)?,comfort:partial.comfort/5,experience:partial.experience/5,coverage,familiarity,breakdown,picks:partial.picks}))
+}
+
+pub fn generate(request:&Request,choices:&[Choice],ratings:&[Rating],pairs:&Pairs)->Suggestions{
+ let values=ratings.iter().map(|r|((r.agent,r.skill),u32::try_from(r.value).unwrap_or_default())).collect();
+ let (states,missing)=assignments(request,choices);
+ let mut best:Vec<(u32,ResultRow)>=Vec::new();
+ for state in states{
+ let Some((score,row))=evaluate(state,&request.strategy,&values,pairs) else {continue};
+ if best.len()==5&&best.last().is_some_and(|b|b.0>=score){continue;}
+ if let Some(idx)=best.iter().position(|(_,other)|other.picks.iter().all(|a|row.picks.iter().any(|b|a.agent==b.agent))){
+ if best.get(idx).is_some_and(|b|b.0>=score){continue;}
+ best.remove(idx);
+ }
+ best.push((score,row));
+ best.sort_by_key(|r|std::cmp::Reverse(r.0));
+ best.truncate(5);
+ }
+ Suggestions{results:best.into_iter().map(|(_,r)|r).collect(),missing}
+}

@@ -1,0 +1,88 @@
+use serde::{Deserialize,Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+use strum::IntoEnumIterator;
+use std::collections::HashSet;
+use crate::valorant::{Agent,Map,Rank};
+
+#[derive(Debug,Clone,Copy,PartialEq,Eq,Hash,Serialize,Deserialize,ToSchema,sqlx::Type,strum::EnumIter,strum::AsRefStr)]
+#[serde(rename_all="lowercase")]
+#[sqlx(type_name="text",rename_all="lowercase")]
+#[strum(serialize_all="lowercase")]
+pub enum Skill { Info, Control, Stall, Damage, Entry, Flash, Debuff, Buff, Pull, Smoke, Flank, Molly, Reveal, Heal, Stun, Suppression }
+
+#[derive(Serialize,ToSchema)]
+pub struct Rating {
+ pub agent: Agent, pub skill: Skill, pub baseline: i16, pub value: i16, pub samples: i64,
+}
+
+#[derive(Serialize,Deserialize,ToSchema,Clone)]
+pub struct Rule {
+ pub skill: Skill, pub minimum:u16, pub target:u16, pub priority:u16, pub specialist:u16,
+}
+#[derive(Serialize,Deserialize,ToSchema,Clone)]
+pub struct Weights {
+ pub comfort:u16, pub coverage:u16, pub experience:u16, pub familiarity:u16,
+}
+#[derive(Serialize,Deserialize,ToSchema,Clone)]
+pub struct Strategy {
+ pub rules:Vec<Rule>, pub weights:Weights,
+}
+impl Strategy {
+ pub fn defaults(map:Map)->Self{
+ let rules=Skill::iter().map(|skill|{
+ let (priority,target)=match (map,skill){
+ (Map::Bind|Map::Split,Skill::Smoke|Skill::Stall) => (5,150),
+ (Map::Haven|Map::Lotus,Skill::Info|Skill::Control) => (5,180),
+ (Map::Breeze|Map::Icebox,Skill::Reveal|Skill::Smoke) => (5,100),
+ (_,Skill::Smoke|Skill::Entry|Skill::Info)=>(5,100),
+ (_,Skill::Flash|Skill::Flank|Skill::Control)=>(3,100),
+ _=>(1,100),
+ };
+ Rule{skill,minimum:0,target,priority,specialist:0}
+ }).collect();
+ Self{rules,weights:Weights{comfort:45,coverage:40,experience:10,familiarity:5}}
+ }
+ pub fn valid(&self)->bool{
+ let w=&self.weights;
+ let mut seen=HashSet::new();
+ w.comfort>0 && [w.comfort,w.coverage,w.experience,w.familiarity].iter().all(|v|*v<=100)
+ && self.rules.len()==Skill::iter().len()
+ && self.rules.iter().all(|r|seen.insert(r.skill)&&r.priority<=10&&r.target<=500&&r.target>0&&r.minimum<=r.target&&r.specialist<=100&&r.specialist<=r.target)
+ }
+}
+
+#[derive(Serialize,Deserialize,ToSchema)]
+pub struct Preset {pub name:String,pub strategy:Strategy}
+
+#[derive(Clone,Copy,Serialize,Deserialize,ToSchema)]
+pub struct Player {pub user_id:Uuid, pub lock:Option<Agent>}
+#[derive(Deserialize,ToSchema)]
+pub struct Request {
+ pub map:Map, pub players:Vec<Player>, pub strategy:Strategy,
+ #[serde(default)] pub bans:Vec<Agent>,
+ #[serde(default)] pub allow_average:bool,
+ #[serde(default)] pub allow_unrated:bool,
+ #[serde(default)] pub allow_bad:bool,
+ pub event_id:Option<Uuid>,
+}
+impl Request {
+ pub fn valid(&self)->bool{
+ let mut people=HashSet::new();
+ let mut taken=HashSet::new();
+ self.players.len()==5&&self.strategy.valid()&&self.bans.iter().all(|a|taken.insert(*a))
+ &&self.players.iter().all(|p|people.insert(p.user_id)&&p.lock.is_none_or(|a|taken.insert(a)))
+ }
+}
+#[derive(Serialize,Deserialize,ToSchema,Clone,Copy,Debug)]
+pub struct Pick {pub user_id:Uuid,pub agent:Agent}
+#[derive(Serialize,ToSchema,Clone,Copy,Debug)]
+pub struct Choice {pub user_id:Uuid,pub agent:Agent,pub rank:Option<Rank>,pub games:i64,pub experience:i32}
+#[derive(Serialize,ToSchema)]
+pub struct Coverage {pub skill:Skill,pub total:u32,pub target:u16}
+#[derive(Serialize,ToSchema)]
+pub struct ResultRow {
+ pub picks:Vec<Choice>,pub score:u32,pub comfort:u32,pub coverage:u32,pub experience:u32,pub familiarity:u32,pub breakdown:Vec<Coverage>,
+}
+#[derive(Serialize,ToSchema)]
+pub struct Suggestions {pub results:Vec<ResultRow>,pub missing:Vec<Uuid>}
