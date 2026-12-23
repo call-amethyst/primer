@@ -45,6 +45,8 @@ The Rust solver uses dynamic programming over agent sets and assignments that af
 | Familiarity | 5 | How often these exact linked players picked these respective agents on this map, capped at five games per pair |
 | Pair outcomes | 20 | Average of ten pair scores from our completed, unarchived matches on this map |
 
+Comfort uses a quadratic curve before averaging the five picks. MAIN scores 100, GOOD 56, AVERAGE 25, unrated 14, BAD 6 and NOT_PLAYED 0. With other factors equal, a main plus an average pick beats two good picks (125 vs 112), but a main plus a bad pick does not (106 vs 112). Eligibility, explicit locks and the strategy’s comfort weight still apply.
+
 Historical pair scores distinguish who played each agent, even when a manual bonus allows swaps. Both players need linked accounts on the scoreboard. Each pair starts at 50 with four neutral games. Its score is 100 × (wins + half the draws + 2) / (games + 4), rounded down. One win yields 60. A pair with no matches stays at 50. Expand **Duos** on a result for the actual records and bonuses. Shared results reflect the entire lineup and opposition, so they cannot establish that a duo caused a win.
 
 Scores compare options under the same settings. They do not predict win probability.
