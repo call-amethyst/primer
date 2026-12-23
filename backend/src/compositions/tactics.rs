@@ -71,8 +71,13 @@ pub fn valid(limits: &[Limit], duos: &[Duo]) -> bool {
         && limits.iter().map(|l| l.max).sum::<u8>() >= 5
         && duos.len() <= 30
         && duos.iter().all(|d| {
-            let users = (d.first_user.min(d.second_user), d.first_user.max(d.second_user));
-            d.first_user != d.second_user && !d.first_user.is_nil() && !d.second_user.is_nil()
+            let users = (
+                d.first_user.min(d.second_user),
+                d.first_user.max(d.second_user),
+            );
+            d.first_user != d.second_user
+                && !d.first_user.is_nil()
+                && !d.second_user.is_nil()
                 && d.first != d.second
                 && (1..=10).contains(&d.bonus)
                 && !seen.contains(&(users, d.second, d.first))
@@ -148,9 +153,10 @@ pub fn assess(picks: &[Choice], pairs: &Pairs, duos: &[Duo]) -> Assessment {
             let bonus = duos
                 .iter()
                 .find(|d| {
-                    ((d.first_user,d.second_user) == (pick.user_id,other.user_id)
-                        || (d.first_user,d.second_user) == (other.user_id,pick.user_id))
-                    && ((d.first, d.second) == (first, second) || (d.first, d.second) == (second, first))
+                    ((d.first_user, d.second_user) == (pick.user_id, other.user_id)
+                        || (d.first_user, d.second_user) == (other.user_id, pick.user_id))
+                        && ((d.first, d.second) == (first, second)
+                            || (d.first, d.second) == (second, first))
                 })
                 .map_or(0, |d| d.bonus);
             result.bonus = result.bonus.saturating_add(u32::from(bonus)).min(10);

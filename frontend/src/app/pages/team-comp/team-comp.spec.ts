@@ -15,7 +15,7 @@ describe('TeamComp', () => {
         if (path === '/maps') return {maps:['BIND']};
         if (path === '/agents') return {agents:['JETT','SOVA']};
         if (path === '/compositions/generate') return {results:[],missing:[]};
-        return {ratings:[],presets:[],defaults:{roles:[{role:"controller",min:0,max:5}],duos:[],rules:[],weights:{comfort:45}}};
+        return {ratings:[],presets:[],defaults:{auto_tune:true,roles:[{role:"controller",min:0,max:5}],duos:[],rules:[],weights:{comfort:15}}};
       }),
       list: vi.fn().mockResolvedValue([]),
     };
@@ -49,10 +49,19 @@ describe('TeamComp', () => {
     page.first = 'JETT';
     page.second = 'SOVA';
     page.addDuo();
+    expect(page.settings!.duos).toHaveLength(0);
+    page.firstUser = '0';
+    page.secondUser = '1';
+    page.addDuo();
+    page.firstUser = '1';
+    page.secondUser = '0';
     page.first = 'SOVA';
     page.second = 'JETT';
     page.addDuo();
     expect(page.settings!.duos).toHaveLength(1);
+    page.secondUser = '2';
+    page.addDuo();
+    expect(page.settings!.duos).toHaveLength(2);
     page.applyPreset('');
     expect(page.settings!.duos).toHaveLength(0);
     expect(page.invalidLimits).toBe(false);

@@ -87,12 +87,18 @@ pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
 }
 
 pub async fn games(pool: &PgPool, map: Map) -> Result<Vec<super::tuning::Game>, Error> {
-    sqlx::query_as!(super::tuning::Game, r#"SELECT array_agg(h.agent) AS "agents!: Vec<Agent>",
+    sqlx::query_as!(
+        super::tuning::Game,
+        r#"SELECT array_agg(h.agent) AS "agents!: Vec<Agent>",
         (m.rounds_for > m.rounds_against) AS "won!"
         FROM team_agent_history h JOIN matches m ON m.id=h.match_id
         WHERE h.map=$1 AND m.rounds_for <> m.rounds_against
-        GROUP BY m.id HAVING count(*)=5 AND count(DISTINCT h.agent)=5"#, map)
-        .fetch_all(pool).await.map_err(Error::from)
+        GROUP BY m.id HAVING count(*)=5 AND count(DISTINCT h.agent)=5"#,
+        map
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(Error::from)
 }
 
 pub async fn presets(pool: &PgPool, map: Map) -> Result<Vec<Preset>, Error> {
@@ -104,14 +110,17 @@ pub async fn presets(pool: &PgPool, map: Map) -> Result<Vec<Preset>, Error> {
     .await?
     .into_iter()
     .map(|row| {
-        let mut settings: serde_json::Value = serde_json::from_str(&row.settings.ok_or(Error::Internal)?)
+        let mut settings: serde_json::Value =
+            serde_json::from_str(&row.settings.ok_or(Error::Internal)?)
                 .map_err(|_| Error::Internal)?;
-            // Old agent-only bonuses must never apply to an arbitrary pair of users.
-            if let Some(duos) = settings.get_mut("duos").and_then(serde_json::Value::as_array_mut) {
-                duos.retain(|d| d.get("first_user").is_some() && d.get("second_user").is_some());
-            }
-            let strategy: Strategy = serde_json::from_value(settings)
-            .map_err(|_| Error::Internal)?;
+        // Old agent-only bonuses must never apply to an arbitrary pair of users.
+        if let Some(duos) = settings
+            .get_mut("duos")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            duos.retain(|d| d.get("first_user").is_some() && d.get("second_user").is_some());
+        }
+        let strategy: Strategy = serde_json::from_value(settings).map_err(|_| Error::Internal)?;
         Ok(Preset {
             name: row.name,
             strategy,

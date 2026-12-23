@@ -151,7 +151,9 @@ async fn observed_utility(pool: sqlx::PgPool) -> Result<(), crate::error::Error>
     let teammate = sqlx::query_scalar!(
         "INSERT INTO users(name,riot_name,password_hash,roles,enabled)
          VALUES('Mate','Mate','test',ARRAY['player'],true) RETURNING id"
-    ).fetch_one(&pool).await?;
+    )
+    .fetch_one(&pool)
+    .await?;
     let game = sqlx::query_scalar!(
         "INSERT INTO matches(kind,map,opponent,played_at,riot_match_id,premier_team_id,rounds_for,rounds_against,duration_ms)
          VALUES('normal','BIND','Team',now(),'fixture',gen_random_uuid(),13,9,1800000) RETURNING id"
@@ -161,9 +163,9 @@ async fn observed_utility(pool: sqlx::PgPool) -> Result<(), crate::error::Error>
          VALUES($1,1,true,$2,'KAY/O',0,0,0,0,0),($1,2,true,$3,'Jett',0,0,0,0,0),($1,3,false,NULL,'Omen',0,0,0,0,0),
          ($1,4,true,NULL,'Sova',0,0,0,0,0),($1,5,true,NULL,'Omen',0,0,0,0,0),($1,6,true,NULL,'Raze',0,0,0,0,0)",game,id,teammate
     ).execute(&pool).await?;
-    let games = repository::games(&pool,Map::Bind).await?;
-    assert_eq!(games.len(),1);
-    assert!(games.first().is_some_and(|g| g.won && g.agents.len()==5));
+    let games = repository::games(&pool, Map::Bind).await?;
+    assert_eq!(games.len(), 1);
+    assert!(games.first().is_some_and(|g| g.won && g.agents.len() == 5));
     let history = repository::pairs(&pool, Map::Bind).await?;
     assert_eq!(history.len(), 1);
     assert!(
@@ -208,18 +210,23 @@ fn roles_and_duos() {
     }
     let jett = choices.first().expect("first").user_id;
     req.strategy.duos.push(Duo {
-        first_user: jett, second_user: last.user_id,
-        first: Agent::Jett, second: Agent::Waylay, bonus: 5,
+        first_user: jett,
+        second_user: last.user_id,
+        first: Agent::Jett,
+        second: Agent::Waylay,
+        bonus: 5,
     });
     let mut pairs = solver::Pairs::new();
-    let run =
-        |r: &Request, history: &solver::Pairs| solver::generate(r, &choices, &[], history, &[]).results;
+    let run = |r: &Request, history: &solver::Pairs| {
+        solver::generate(r, &choices, &[], history, &[]).results
+    };
     let top =
         |r: &Request, history: &solver::Pairs| run(r, history).into_iter().next().expect("result");
     assert_eq!(run(&req, &pairs).len(), 2);
     assert_eq!(top(&req, &pairs).bonus, 5);
     req.strategy.duos.push(Duo {
-        first_user: last.user_id, second_user: jett,
+        first_user: last.user_id,
+        second_user: jett,
         first: Agent::Waylay,
         second: Agent::Jett,
         bonus: 1,
@@ -228,7 +235,7 @@ fn roles_and_duos() {
     req.strategy.duos.clear();
     assert!(req.valid());
     pairs.insert(
-        ((jett,Agent::Jett), (last.user_id,Agent::Waylay)),
+        ((jett, Agent::Jett), (last.user_id, Agent::Waylay)),
         Record {
             games: 6,
             wins: 6,
@@ -236,7 +243,7 @@ fn roles_and_duos() {
         },
     );
     pairs.insert(
-        ((last.user_id,Agent::Reyna), (jett,Agent::Jett)),
+        ((last.user_id, Agent::Reyna), (jett, Agent::Jett)),
         Record {
             games: 6,
             wins: 0,
@@ -286,33 +293,114 @@ fn legacy_strategy() {
 
 #[test]
 fn keep_player_assignments_until_duo_scoring() {
-    let (mut req,mut choices) = fixture();
+    let (mut req, mut choices) = fixture();
     let a = *choices.first().expect("first");
     let b = *choices.get(1).expect("second");
     let c = *choices.last().expect("last");
-    choices.push(Choice {agent:b.agent,rank:Some(Rank::Good),..a});
-    choices.push(Choice {agent:a.agent,rank:Some(Rank::Good),..b});
-    req.strategy.duos.push(super::tactics::Duo {
-        first_user:b.user_id,second_user:c.user_id,first:a.agent,second:c.agent,bonus:5,
+    choices.push(Choice {
+        agent: b.agent,
+        rank: Some(Rank::Good),
+        ..a
     });
-    let run = |r:&Request| solver::generate(r,&choices,&[],&solver::Pairs::new(),&[]).results.into_iter().next().expect("lineup");
-    let result=run(&req);
-    assert_eq!(result.bonus,5);
-    assert!(result.picks.iter().any(|p|p.user_id==b.user_id && p.agent==a.agent));
-    req.players.first_mut().expect("first").lock=Some(a.agent);
-    assert_eq!(run(&req).bonus,0);
+    choices.push(Choice {
+        agent: a.agent,
+        rank: Some(Rank::Good),
+        ..b
+    });
+    req.strategy.duos.push(super::tactics::Duo {
+        first_user: b.user_id,
+        second_user: c.user_id,
+        first: a.agent,
+        second: c.agent,
+        bonus: 5,
+    });
+    let run = |r: &Request| {
+        solver::generate(r, &choices, &[], &solver::Pairs::new(), &[])
+            .results
+            .into_iter()
+            .next()
+            .expect("lineup")
+    };
+    let result = run(&req);
+    assert_eq!(result.bonus, 5);
+    assert!(
+        result
+            .picks
+            .iter()
+            .any(|p| p.user_id == b.user_id && p.agent == a.agent)
+    );
+    req.players.first_mut().expect("first").lock = Some(a.agent);
+    assert_eq!(run(&req).bonus, 0);
 }
 
 #[test]
 fn auto_tuning_shrinks_small_samples_and_respects_disabled_rules() {
-    use super::tuning::{Game,fit};
-    let mut strategy=Strategy::defaults(Map::Bind);
-    let ratings=[Rating{agent:Agent::Jett,skill:Skill::Entry,value:100,baseline:100,samples:0}];
-    let games=[Game {agents:vec![Agent::Jett],won:true},Game{agents:vec![Agent::Sova],won:false}];
-    let tuned=fit(&strategy,&ratings,&games);
-    assert_eq!(tuned.priority(Skill::Entry,5),600);
-    assert_eq!(tuned.priority(Skill::Entry,0),0);
-    assert!(fit(&strategy,&ratings,&[]).changes.is_empty());
-    strategy.auto_tune=false;
-    assert_eq!(fit(&strategy,&ratings,&games).priority(Skill::Entry,5),500);
+    use super::tuning::{Game, fit};
+    let mut strategy = Strategy::defaults(Map::Bind);
+    let ratings = [Rating {
+        agent: Agent::Jett,
+        skill: Skill::Entry,
+        value: 100,
+        baseline: 100,
+        samples: 0,
+    }];
+    let games = [
+        Game {
+            agents: vec![Agent::Jett],
+            won: true,
+        },
+        Game {
+            agents: vec![Agent::Sova],
+            won: false,
+        },
+    ];
+    let tuned = fit(&strategy, &ratings, &games);
+    assert_eq!(tuned.priority(Skill::Entry, 5), 600);
+    assert_eq!(tuned.priority(Skill::Entry, 0), 0);
+    assert!(fit(&strategy, &ratings, &[]).changes.is_empty());
+    strategy.auto_tune = false;
+    assert_eq!(
+        fit(&strategy, &ratings, &games).priority(Skill::Entry, 5),
+        500
+    );
+}
+
+#[test]
+fn past_compositions_change_the_recommendation() {
+    use super::tuning::Game;
+    let (req, mut choices) = fixture();
+    let last = *choices.last().expect("last");
+    choices.push(Choice {
+        agent: Agent::Waylay,
+        ..last
+    });
+    let rating = |agent, skill| Rating {
+        agent,
+        skill,
+        value: 100,
+        baseline: 100,
+        samples: 0,
+    };
+    let ratings = [
+        rating(Agent::Reyna, Skill::Info),
+        rating(Agent::Waylay, Skill::Entry),
+    ];
+    let best = |winner, loser| {
+        let game = |agent, won| Game {
+            agents: vec![Agent::Omen, Agent::Jett, Agent::Sova, Agent::Killjoy, agent],
+            won,
+        };
+        let games = [game(winner, true), game(loser, false)];
+        solver::generate(&req, &choices, &ratings, &solver::Pairs::new(), &games)
+            .results
+            .into_iter()
+            .next()
+            .expect("best")
+            .picks
+            .last()
+            .expect("fifth")
+            .agent
+    };
+    assert_eq!(best(Agent::Reyna, Agent::Waylay), Agent::Reyna);
+    assert_eq!(best(Agent::Waylay, Agent::Reyna), Agent::Waylay);
 }

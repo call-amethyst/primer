@@ -79,7 +79,9 @@ pub struct Strategy {
     #[serde(default)]
     pub duos: Vec<Duo>,
 }
-const fn enabled() -> bool { true }
+const fn enabled() -> bool {
+    true
+}
 impl Strategy {
     pub fn defaults(map: Map) -> Self {
         let rules = Skill::iter()

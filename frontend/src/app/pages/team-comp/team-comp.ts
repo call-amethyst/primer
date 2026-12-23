@@ -7,9 +7,9 @@ import { Artwork, artKey } from '../../artwork';
 
 interface Rule { skill: string; minimum: number; target: number; specialist: number; priority: number }
 interface Limit { role: string; min: number; max: number }
-interface Duo { first: string; second: string; bonus: number }
+interface Duo { first_user: string; second_user: string; first: string; second: string; bonus: number }
 interface Evidence extends Duo { record: {games: number; wins: number; losses: number} }
-interface Strategy { roles: Limit[]; duos: Duo[]; rules: Rule[]; weights: Record<string, number> }
+interface Strategy { auto_tune: boolean; roles: Limit[]; duos: Duo[]; rules: Rule[]; weights: Record<string, number> }
 interface Rating { agent: string; skill: string; baseline: number; value: number; samples: number }
 interface Profile { agent_roles: Record<string,string>; ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
 interface Slot { id: string; map: string | null; starts_at: string; opponent: string | null; kind: string }
@@ -22,7 +22,8 @@ interface Lineup {
   performance: number; bonus: number; evidence: Evidence[];
   breakdown: {skill: string; total: number; target: number}[];
 }
-interface Output { results: Lineup[]; missing: string[] }
+interface Tuning { wins: number; losses: number; changes: {skill:string; percent:number}[] }
+interface Output { tuning: Tuning; results: Lineup[]; missing: string[] }
 
 @Component({
   selector: 'app-team-comp',
@@ -62,6 +63,8 @@ export class TeamComp {
   bad = false;
   profile?: Profile;
   settings?: Strategy;
+  firstUser = '';
+  secondUser = '';
   first = '';
   second = '';
   preset = '';
@@ -144,7 +147,7 @@ export class TeamComp {
   }
 
   applyPreset(name: string) {
-    this.first = this.second = '';
+    this.firstUser = this.secondUser = this.first = this.second = '';
     this.preset = name;
     this.settings = structuredClone(this.profile?.presets.find(p => p.name === name)?.strategy ?? this.profile?.defaults);
     this.output.set(null);
@@ -162,15 +165,22 @@ export class TeamComp {
   }
 
   get duplicateDuo() {
-    return this.first === this.second || this.settings?.duos.some(d =>
-      (d.first === this.first && d.second === this.second) ||
-      (d.first === this.second && d.second === this.first));
+    return !this.firstUser || !this.secondUser || this.firstUser === this.secondUser ||
+      this.first === this.second || this.settings?.duos.some(d =>
+        [d.first_user, d.second_user].includes(this.firstUser) &&
+        [d.first_user, d.second_user].includes(this.secondUser) &&
+        [d.first, d.second].includes(this.first) && [d.first, d.second].includes(this.second));
+  }
+
+  doubleDash() {
+    this.first = 'JETT';
+    this.second = 'WAYLAY';
   }
 
   addDuo() {
     if (!this.settings || !this.first || !this.second || this.duplicateDuo || this.settings.duos.length >= 30) return;
-    this.settings.duos.push({first:this.first, second:this.second, bonus:5});
-    this.first = this.second = '';
+    this.settings.duos.push({first_user:this.firstUser, second_user:this.secondUser, first:this.first, second:this.second, bonus:5});
+    this.firstUser = this.secondUser = this.first = this.second = '';
     this.output.set(null);
   }
 

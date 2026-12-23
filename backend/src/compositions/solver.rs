@@ -1,7 +1,7 @@
 //! Keep player-specific assignments distinct until all applicable duo scores
 //! are known. Stream the final player so the full search never accumulates.
-use super::tuning::{self, Game, Tuning};
 use super::model::{Choice, Coverage, Rating, Request, ResultRow, Strategy, Suggestions};
+use super::tuning::{self, Game, Tuning};
 use crate::valorant::{Agent, Rank};
 use std::collections::{BTreeMap, HashMap};
 use strum::IntoEnumIterator;
@@ -49,22 +49,27 @@ impl Partial {
     }
 }
 
-fn assignments(request: &Request, choices: &[Choice], pairs: &Pairs, mut visit: impl FnMut(Partial)) -> Vec<uuid::Uuid> {
+fn assignments(
+    request: &Request,
+    choices: &[Choice],
+    pairs: &Pairs,
+    mut visit: impl FnMut(Partial),
+) -> Vec<uuid::Uuid> {
     let bits: HashMap<_, _> = Agent::iter()
         .zip((0..64).map(|i| 1_u64.wrapping_shl(i)))
         .collect();
     let mut sensitive = std::collections::HashSet::new();
-    for &(one,two) in pairs.keys() {
-        sensitive.extend([one,two]);
+    for &pair in pairs.keys() {
+        sensitive.extend(<[_; 2]>::from(pair));
     }
     for duo in &request.strategy.duos {
-        for user in [duo.first_user,duo.second_user] {
-            sensitive.extend([(user,duo.first),(user,duo.second)]);
+        for user in [duo.first_user, duo.second_user] {
+            sensitive.extend([(user, duo.first), (user, duo.second)]);
         }
     }
     let mut states = BTreeMap::from([((0_u64, 0_u128), Partial::default())]);
     let mut missing = Vec::new();
-    for (index,player) in request.players.iter().enumerate() {
+    for (index, player) in request.players.iter().enumerate() {
         let pool: Vec<_> = choices
             .iter()
             .filter(|c| {
@@ -87,9 +92,11 @@ fn assignments(request: &Request, choices: &[Choice], pairs: &Pairs, mut visit: 
                 }
                 let points = comfort(choice.rank);
                 // Each slot records its agent ordinal only if the association affects a pair.
-                let code = if sensitive.contains(&(player.user_id,choice.agent)) {
+                let code = if sensitive.contains(&(player.user_id, choice.agent)) {
                     u128::from(bit.trailing_zeros()).saturating_add(1)
-                } else { 0 };
+                } else {
+                    0
+                };
                 let key = (mask | bit, signature.wrapping_shl(8) | code);
                 let mut candidate = Partial {
                     comfort: partial.comfort.saturating_add(points),
@@ -149,7 +156,7 @@ fn evaluate(
             return None;
         }
         let target = u32::from(rule.target);
-        let priority = tuning.priority(rule.skill,rule.priority);
+        let priority = tuning.priority(rule.skill, rule.priority);
         let fraction = total.min(target).saturating_mul(100).checked_div(target)?;
         points = points.saturating_add(priority.saturating_mul(fraction));
         priorities = priorities.saturating_add(priority);

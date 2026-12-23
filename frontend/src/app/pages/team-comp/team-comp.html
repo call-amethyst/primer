@@ -101,16 +101,31 @@
               </div>
               @if (invalidLimits) { <p class="hub-error">Die Rollengrenzen müssen zusammen fünf Plätze erlauben.</p> }
               <strong>Bevorzugte Duos</strong>
-              <p class="hub-muted">Ein Duo gibt 1–10 Bonuspunkte, alle Duos zusammen höchstens 10. Für Double Dash wähle Jett und Waylay.</p>
+              <p class="hub-muted">Nur diese beiden Spieler erhalten den Bonus mit diesen beiden Agenten. Sie dürfen die Agenten tauschen. Insgesamt sind höchstens 10 Bonuspunkte möglich.</p>
               @for (duo of settings.duos; track duo) {
                 <div class="hub-row">
-                  <strong>{{ duo.first }} + {{ duo.second }}</strong>
+                  <strong>{{ api.name(duo.first_user) }} + {{ api.name(duo.second_user) }}</strong>
+                  <span>{{ duo.first }} + {{ duo.second }}</span>
+                  @if (!players.includes(duo.first_user) || !players.includes(duo.second_user)) {
+                    <small class="hub-muted">Duo nicht vollständig im Kader</small>
+                  }
                   <label>Bonus<input type="number" min="1" max="10" [(ngModel)]="duo.bonus" (ngModelChange)="output.set(null)"></label>
                   <button class="hub-quiet" (click)="settings.duos.splice($index,1); output.set(null)">Entfernen</button>
                 </div>
               }
               @if (invalidBonus) { <p class="hub-error">Bitte eine ganze Zahl von 1 bis 10 wählen.</p> }
               <div class="hub-row">
+                <select aria-label="Erster Spieler" [(ngModel)]="firstUser">
+                  <option value="">Spieler 1</option>
+                  @for (p of me.teammates; track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+                </select>
+                <select aria-label="Zweiter Spieler" [(ngModel)]="secondUser">
+                  <option value="">Spieler 2</option>
+                  @for (p of me.teammates; track p.id) { <option [value]="p.id" [disabled]="p.id===firstUser">{{ p.name }}</option> }
+                </select>
+              </div>
+              <div class="hub-row">
+                <button class="hub-quiet" (click)="doubleDash()">Double Dash</button>
                 <select aria-label="Erster Agent" [(ngModel)]="first">
                   <option value="">Agent 1</option>
                   @for (a of agents; track a) { <option [value]="a">{{ a }}</option> }
@@ -122,6 +137,10 @@
                 <button [disabled]="!first || !second || duplicateDuo || settings.duos.length>=30" (click)="addDuo()">Duo hinzufügen</button>
               </div>
             </details>
+            <label class="hub-check">
+              <input type="checkbox" [(ngModel)]="settings.auto_tune" (change)="output.set(null)">
+              Prioritäten aus früheren Aufstellungen auf {{ map }} lernen
+            </label>
             <details>
               <summary>Fähigkeiten und Gewichtung anpassen</summary>
               <p class="hub-muted">Minimum und Spezialist sind Pflicht. Das Ziel begrenzt den Bonus. Spezialist gilt für einen einzelnen Agenten.</p>
@@ -161,6 +180,19 @@
           </div>
         </div>
         @if (output(); as data) {
+          @if (settings.auto_tune && data.tuning; as tuning) {
+            <div class="hub-stack">
+              <strong>Teamdaten · {{ map }} · Siege {{ tuning.wins }} · Niederlagen {{ tuning.losses }}</strong>
+              <div class="hub-row">
+                @for (change of tuning.changes; track change.skill) {
+                  <span>{{ labels[change.skill] }} {{ change.percent > 0 ? '+' : '' }}{{ change.percent }} %</span>
+                } @empty {
+                  <small>{{ tuning.wins && tuning.losses ? 'Keine messbaren Unterschiede in der Abdeckung.' : 'Unveränderte Prioritäten. Es fehlen vollständige Aufstellungen mit Siegen oder Niederlagen.' }}</small>
+                }
+              </div>
+              <small>Verglichen wird die Zielabdeckung bei Siegen und Niederlagen. Die Prioritäten ändern sich um höchstens 40 %. Mindestwerte bleiben bestehen.</small>
+            </div>
+          }
           @if (data.results.length) {
             <label>Name zum Speichern<input maxlength="60" placeholder="z. B. Standard A" [(ngModel)]="title"></label>
           }
@@ -184,10 +216,10 @@
               </div>
               <details>
                 <summary>Duos auf {{ map }} · +{{ row.bonus }} Bonuspunkte</summary>
-                <p class="hub-muted">Jedes der zehn Paare startet mit vier neutralen Spielen. Ohne Daten liegt der Wert bei 50. Die Bilanz zeigt nur echte Spiele unseres Teams.</p>
+                <p class="hub-muted">Jedes der zehn Paare startet mit vier neutralen Spielen. Ohne Daten liegt der Wert bei 50. Die Bilanz zählt nur verknüpfte Spieler mit genau diesen Agenten.</p>
                 @for (pair of row.evidence; track $index) {
                   <div class="hub-row">
-                    <strong>{{ pair.first }} + {{ pair.second }}</strong>
+                    <strong>{{ api.name(pair.first_user) }} · {{ pair.first }} + {{ api.name(pair.second_user) }} · {{ pair.second }}</strong>
                     @if (pair.bonus) { <strong>+{{ pair.bonus }}</strong> }
                     @if (pair.record; as r) {
                       Spiele {{ r.games }} · Siege {{ r.wins }} · Niederlagen {{ r.losses }} · Remis {{ r.games-r.wins-r.losses }}

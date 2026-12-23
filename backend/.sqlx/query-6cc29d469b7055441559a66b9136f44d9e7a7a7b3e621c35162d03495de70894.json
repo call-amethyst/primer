@@ -1,10 +1,32 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.agent AS \"first!: Agent\",b.agent AS \"second!: Agent\",\n count(distinct a.match_id) AS \"games!\",\n count(distinct a.match_id) FILTER (WHERE m.rounds_for > m.rounds_against) AS \"wins!\",\n count(distinct a.match_id) FILTER (WHERE m.rounds_for < m.rounds_against) AS \"losses!\"\n FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent\n JOIN matches m ON m.id=a.match_id\n WHERE a.map=$1 AND m.rounds_for IS NOT NULL AND m.rounds_against IS NOT NULL GROUP BY a.agent,b.agent",
+  "query": "SELECT a.user_id AS \"one!\", b.user_id AS \"two!\", a.agent AS \"first!: Agent\",b.agent AS \"second!: Agent\",\n count(distinct a.match_id) AS \"games!\",\n count(distinct a.match_id) FILTER (WHERE m.rounds_for > m.rounds_against) AS \"wins!\",\n count(distinct a.match_id) FILTER (WHERE m.rounds_for < m.rounds_against) AS \"losses!\"\n FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent\n JOIN matches m ON m.id=a.match_id\n WHERE a.map=$1 AND a.user_id IS NOT NULL AND b.user_id IS NOT NULL AND m.rounds_for IS NOT NULL AND m.rounds_against IS NOT NULL GROUP BY a.user_id,b.user_id,a.agent,b.agent",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "one!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_agent_history",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "two!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_agent_history",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "first!: Agent",
         "type_info": {
           "Custom": {
@@ -53,7 +75,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 3,
         "name": "second!: Agent",
         "type_info": {
           "Custom": {
@@ -102,19 +124,19 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 4,
         "name": "games!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "wins!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "losses!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -149,10 +171,12 @@
     "nullable": [
       true,
       true,
+      true,
+      true,
       null,
       null,
       null
     ]
   },
-  "hash": "6b6a3b8abbed10ab0e8a39d48995a91e95a1b56d65f65771b07c0fa404cf8e39"
+  "hash": "6cc29d469b7055441559a66b9136f44d9e7a7a7b3e621c35162d03495de70894"
 }

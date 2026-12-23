@@ -11,9 +11,17 @@ Run the [team hub](TEAM-HUB.md) and API together. Startup applies the new migrat
 
 **Teamcomp → Rollen und Synergien** sets hard limits, including for locked picks. New map defaults require exactly one controller and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. To play double controller set the controller maximum to two.
 
-Jett and Waylay start with a five-point Double Dash bonus. Any preferred pair can earn 1–10 points, in either order. The combined bonus is capped at ten points. It never makes a banned or ineligible pick valid. Remove a pair to drop its bonus. To guarantee a duo, lock both agents to eligible players. Save a named strategy to reuse these settings on the map.
+Select two players, then choose **Double Dash** to fill Jett and Waylay or select two agents manually. Click **Duo hinzufügen** and save a named strategy for this map. The two players can swap those agents. Substituting either player removes the bonus. Use locks if a specific player must take a particular agent. Each rule adds 1–10 points with a combined cap of ten.
 
-Previously saved strategies keep unrestricted roles, no preferred pairs and zero weight for pair outcomes. Choose **Map-Standard** to start with the new settings or edit an existing strategy and save it.
+API clients send first_user and second_user as distinct Primer UUIDs alongside first, second and bonus in each duo. Existing strategies keep their saved weights. Old agent-only bonuses are ignored when loading a strategy. Add them again with players. **Map-Standard** loads the new weights.
+
+## Automatic tuning
+
+With auto_tune enabled (the default), each generation compares complete five-agent lineups in our wins and losses on this map. It uses current map ratings and your capability targets to measure how much of each target each past lineup covered, capped at 100%. Draws, future games, archived matches and incomplete lineups are excluded. This comparison works even when individual accounts are unlinked.
+
+For each capability, the difference in mean coverage in percentage points is multiplied by n / (n + 4), where n is the smaller win or loss count. This gives a relative priority adjustment bounded to ±40%. For example, 80% versus 60% coverage with four wins and six losses increases that skill's priority by 10%. Without both wins and losses it stays unchanged. The solver reports sample counts and adjustments and leaves saved values, disabled priorities, role limits, locks, eligibility and minimums intact. Switching off auto_tune restores manual priorities. Linked player experience and pair records have separate weights.
+
+These comparisons reflect correlations within this team's history. Opponent strength and patch changes can also affect outcomes.
 
 ## How to tune a map
 
@@ -21,17 +29,17 @@ The defaults are starting estimates. Save named strategies for alternatives. Eac
 
 For example, set smoke minimum to 100 and target to 150. Two agents rated 50 satisfy the minimum together. Add a specialist requirement of 80 to require one strong smoker. If there are no results, check the eligible pools, overlapping picks and minimums before widening player preferences.
 
-The Rust solver uses dynamic programming over distinct agent sets and the weakest player rating. For each state it keeps the best combined comfort and experience. Complete sets are scored with these default relative weights.
+The Rust solver uses dynamic programming over agent sets and assignments that affect duo scoring. It only merges equivalent partial lineups. Complete sets are scored with these default relative weights.
 
 | Factor | Weight | Evidence |
 | --- | ---: | --- |
-| Comfort | 45 | Player rankings, with an additional penalty below GOOD for the least comfortable player |
-| Coverage | 40 | Priority-weighted share of each capability target met |
+| Comfort | 15 | Average player ranking score |
+| Coverage | 50 | Priority-weighted share of each capability target met |
 | Experience | 10 | Linked player picks, doubled on this map and doubled again within the last 90 days, with diminishing returns |
-| Familiarity | 5 | How often the team picked each pair on this map, capped at five games per pair |
-| Pair outcomes | 10 | Average of ten pair scores from our completed, unarchived matches on this map |
+| Familiarity | 5 | How often these exact linked players picked these respective agents on this map, capped at five games per pair |
+| Pair outcomes | 20 | Average of ten pair scores from our completed, unarchived matches on this map |
 
-Each pair starts at 50 with four neutral games. Its score is 100 × (wins + half the draws + 2) / (games + 4), rounded down. One win yields 60. A pair with no matches stays at 50. Expand **Duos** on a result for the actual records and bonuses. Shared results reflect the entire lineup and opposition, so they cannot establish that a duo caused a win.
+Historical pair scores distinguish who played each agent, even when a manual bonus allows swaps. Both players need linked accounts on the scoreboard. Each pair starts at 50 with four neutral games. Its score is 100 × (wins + half the draws + 2) / (games + 4), rounded down. One win yields 60. A pair with no matches stays at 50. Expand **Duos** on a result for the actual records and bonuses. Shared results reflect the entire lineup and opposition, so they cannot establish that a duo caused a win.
 
 Scores compare options under the same settings. They do not predict win probability.
 
