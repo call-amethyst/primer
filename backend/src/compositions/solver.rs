@@ -21,8 +21,7 @@ const fn comfort(rank: Option<Rank>) -> u32 {
 }
 
 fn eligible(request: &Request, choice: &Choice) -> bool {
-    !request.bans.contains(&choice.agent)
-        && match choice.rank {
+    match choice.rank {
             Some(Rank::Main | Rank::Good) => true,
             Some(Rank::Average) => request.allow_average,
             Some(Rank::Bad) => request.allow_bad,
@@ -74,8 +73,8 @@ fn assignments(
             .iter()
             .filter(|c| {
                 c.user_id == player.user_id
-                    && player.lock.is_none_or(|a| a == c.agent)
-                    && eligible(request, c)
+                    && !request.bans.contains(&c.agent)
+                    && player.lock.map_or_else(|| eligible(request, c), |agent| agent == c.agent)
             })
             .collect();
         if pool.is_empty() {

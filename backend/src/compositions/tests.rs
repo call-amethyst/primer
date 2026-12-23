@@ -404,3 +404,19 @@ fn past_compositions_change_the_recommendation() {
     assert_eq!(best(Agent::Reyna, Agent::Waylay), Agent::Reyna);
     assert_eq!(best(Agent::Waylay, Agent::Reyna), Agent::Waylay);
 }
+
+#[test]
+fn explicit_lock_overrides_only_the_rating() {
+    let (mut req, mut choices) = fixture();
+    let run = |r: &Request, c: &[Choice]| solver::generate(r, c, &[], &solver::Pairs::new(), &[]);
+    for rank in [None, Some(Rank::Bad), Some(Rank::Average), Some(Rank::NotPlayed)] {
+        choices.first_mut().expect("player").rank = rank;
+        req.players.first_mut().expect("first").lock = None;
+        assert!(run(&req, &choices).results.is_empty());
+        req.players.first_mut().expect("first").lock = Some(Agent::Jett);
+        assert_eq!(run(&req, &choices).results.len(), 1);
+    }
+    req.bans.push(Agent::Jett);
+    assert!(!req.valid());
+    assert!(run(&req, &choices).results.is_empty());
+}

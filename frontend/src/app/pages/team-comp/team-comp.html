@@ -55,6 +55,7 @@
         <div class="hub-grid">
           <div class="hub-stack" id="players">
             <h2>{{ event ? 'Zusagen' : 'Spieler' }} · {{ players.length }}/5</h2>
+            <small>Feste Picks überschreiben die persönliche Wertung, auch „Noch nie gespielt“. Sperren und Rollengrenzen gelten weiterhin.</small>
             @for (p of roster; track p.id) {
               <div class="player">
                 <label class="hub-check">
@@ -207,6 +208,7 @@
                   <div>
                     <ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" />
                     <small>{{ labels[profile.agent_roles[p.agent]] }}</small>
+                    @if (locks[p.user_id] === p.agent) { <strong>Fixiert</strong> }
                     <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Spiele</small>
                   </div>
                 }

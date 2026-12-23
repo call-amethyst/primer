@@ -4,7 +4,7 @@ Run the [team hub](TEAM-HUB.md) and API together. Startup applies the new migrat
 
 1. Each player opens **Rankings → Global** and rates their agents. A map rating takes precedence, including “Noch nie gespielt”. Clearing a map rating restores the global choice.
 2. Captains, coaches and admins open **Teamcomp** and choose a map and five players. Starting from **Spielplan** restricts the pool to confirmed attendees and uses the event map when known.
-3. Lock any required picks, ban unwanted agents and calculate. The default pool includes only MAIN and GOOD. Average, unrated and emergency picks each require opting in. NOT_PLAYED always excludes the agent, even for a lock.
+3. Lock any required picks, ban unwanted agents and calculate. The default pool includes only MAIN and GOOD. Average, unrated and emergency picks each require opting in. Explicit locks override all personal ratings, including NOT_PLAYED. Automatic picks always exclude NOT_PLAYED. Bans, distinct agents, attendance and strategy constraints apply to both.
 4. Compare up to five distinct agent sets. To evaluate a specific lineup, lock all five picks. Name and save a result to share it with everyone on the team. A saved lineup is a snapshot. Recalculate after attendance or preference changes.
 
 ## Roles and preferred pairs

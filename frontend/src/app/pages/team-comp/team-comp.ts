@@ -47,7 +47,7 @@ export class TeamComp {
     familiarity: 'Gemeinsame Picks', performance: 'Duo-Ergebnisse',
     duelist: 'Duellant', controller: 'Controller', initiator: 'Initiator', sentinel: 'Wächter',
   };
-  readonly ranks: Record<string,string> = { MAIN:'Erste Wahl', GOOD:'Gut', AVERAGE:'Situativ', BAD:'Notfall' };
+  readonly ranks: Record<string,string> = { MAIN:'Erste Wahl', GOOD:'Gut', AVERAGE:'Situativ', BAD:'Notfall', NOT_PLAYED:'Noch nie gespielt' };
   readonly factors = ['comfort','coverage','experience','familiarity','performance'] as const;
   readonly ruleFields = ['minimum','target','specialist','priority'] as const;
   tab = 'Generator';
