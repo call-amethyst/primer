@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO matches(kind,map,opponent,played_at,riot_match_id,premier_team_id,rounds_for,rounds_against,duration_ms)\n         VALUES('normal','BIND','Team',now(),'fixture',gen_random_uuid(),13,9,1800000) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "matches",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "34f0707c9fe097f54f9549bc7656dbe3a41905b0a3b1a46d887a4a5109621e3c"
+}

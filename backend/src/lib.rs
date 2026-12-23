@@ -10,6 +10,7 @@ pub mod access;
 pub mod app;
 mod attendance;
 mod comments;
+mod compositions;
 mod crud;
 
 use crate::{auth::service::AuthService, ranking::rankings::RankingRepository};
