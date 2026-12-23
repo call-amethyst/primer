@@ -9,13 +9,15 @@ use strum::IntoEnumIterator;
 use super::tactics;
 pub use super::tactics::Pairs;
 
+// Rounded 100 × (tier / 4)² for tiers 0 through 4.
+// Unrated sits halfway between Bad and Average before applying the curve.
 const fn comfort(rank: Option<Rank>) -> u32 {
     match rank {
         Some(Rank::Main) => 100,
-        Some(Rank::Good) => 80,
-        Some(Rank::Average) => 50,
-        Some(Rank::Bad) => 20,
-        None => 35,
+        Some(Rank::Good) => 56,
+        Some(Rank::Average) => 25,
+        None => 14,
+        Some(Rank::Bad) => 6,
         Some(Rank::NotPlayed) => 0,
     }
 }

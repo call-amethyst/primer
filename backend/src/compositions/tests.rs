@@ -315,6 +315,40 @@ fn legacy_strategy() {
 }
 
 #[test]
+fn prefer_a_main_and_average_over_two_good_picks() {
+    let (mut request, mut choices) = fixture();
+    request.allow_average = true;
+    let a = *choices.first().expect("first");
+    let b = choices.get_mut(1).expect("second");
+    b.rank = Some(Rank::Average);
+    let b = *b;
+    choices.extend([
+        Choice {
+            agent: b.agent,
+            rank: Some(Rank::Good),
+            ..a
+        },
+        Choice {
+            agent: a.agent,
+            rank: Some(Rank::Good),
+            ..b
+        },
+    ]);
+
+    for _ in 0..2 {
+        let result = solver::generate(&request, &choices, &[], &solver::Pairs::new(), &[]);
+        let best = result.results.first().expect("lineup");
+        assert_eq!(best.comfort, 85);
+        assert!(
+            best.picks
+                .iter()
+                .any(|p| p.user_id == a.user_id && p.agent == a.agent)
+        );
+        request.players.reverse();
+    }
+}
+
+#[test]
 fn keep_player_assignments_until_duo_scoring() {
     let (mut req, mut choices) = fixture();
     let a = *choices.first().expect("first");
