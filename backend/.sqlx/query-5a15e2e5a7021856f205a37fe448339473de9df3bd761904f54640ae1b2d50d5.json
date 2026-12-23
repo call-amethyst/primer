@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT b.agent,b.skill AS \"skill: Skill\", b.value AS baseline,\n  round((2*b.value + coalesce(sum(r.value),0))::numeric / (2+count(r.value)))::smallint AS \"value!\",\n  count(r.value) AS \"samples!\"\n  FROM ability_baselines b\n  LEFT JOIN (SELECT v.* FROM ability_reviews v JOIN matches m ON m.id=v.match_id\n             WHERE m.map=$1 AND NOT m.archived) r USING(agent,skill)\n  GROUP BY b.agent,b.skill ORDER BY b.agent,b.skill",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent",
+        "type_info": {
+          "Custom": {
+            "name": "agent",
+            "kind": {
+              "Enum": [
+                "ASTRA",
+                "BREACH",
+                "BRIMSTONE",
+                "CHAMBER",
+                "CLOVE",
+                "CYPHER",
+                "DEADLOCK",
+                "FADE",
+                "GEKKO",
+                "HARBOR",
+                "HUSH",
+                "ISO",
+                "JETT",
+                "KAYO",
+                "KILLJOY",
+                "MIKS",
+                "NEON",
+                "OMEN",
+                "PHOENIX",
+                "RAZE",
+                "REYNA",
+                "SAGE",
+                "SKYE",
+                "SOVA",
+                "TEJO",
+                "VETO",
+                "VIPER",
+                "VYSE",
+                "WAYLAY",
+                "YORU"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "ability_baselines",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "skill: Skill",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ability_baselines",
+            "name": "skill"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "baseline",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "ability_baselines",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "value!",
+        "type_info": "Int2",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "samples!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "game_map",
+            "kind": {
+              "Enum": [
+                "BIND",
+                "HAVEN",
+                "SPLIT",
+                "ASCENT",
+                "ICEBOX",
+                "BREEZE",
+                "FRACTURE",
+                "PEARL",
+                "LOTUS",
+                "SUNSET",
+                "ABYSS",
+                "CORRODE",
+                "SUMMIT"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "5a15e2e5a7021856f205a37fe448339473de9df3bd761904f54640ae1b2d50d5"
+}

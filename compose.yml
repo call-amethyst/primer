@@ -32,6 +32,7 @@ services:
       PRIMER_PREMIER_REGION: ${PRIMER_PREMIER_REGION:-}
       HENRIK_API_KEY: ${HENRIK_API_KEY:-}
       PRIMER_DEV_USER_IDS: ${PRIMER_DEV_USER_IDS:-}
+      PRIMER_COMPOSITION_MODEL: ${PRIMER_COMPOSITION_MODEL:-/app/.training/model.json}
     volumes:
       - ./backend:/app
       - cargo_registry:/usr/local/cargo/registry

@@ -22,6 +22,7 @@ pub enum Permission {
     ManageMatches,
     Moderate,
     Compose,
+    RateAbilities,
     Review,
 }
 
@@ -223,6 +224,8 @@ struct TeamContext {
     name: String,
     #[serde(flatten)]
     permissions: Permissions,
+    compose: bool,
+    coach: bool,
     diagnostics: bool,
     teammates: Vec<Teammate>,
 }
@@ -255,6 +258,8 @@ async fn team_context(
             manage_matches: allows(&roles, Permission::ManageMatches),
             moderate: allows(&roles, Permission::Moderate),
         },
+        compose: allows(&roles, Permission::Compose),
+        coach: allows(&roles, Permission::RateAbilities),
         diagnostics: developer(user.id, &developers),
         teammates: sqlx::query_as!(
             Teammate,

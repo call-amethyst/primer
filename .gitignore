@@ -25,3 +25,5 @@ lefthook-local.yml
 
 # Temporary files
 *.logtarget
+.training/
+__pycache__/

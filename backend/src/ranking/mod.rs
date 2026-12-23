@@ -4,6 +4,7 @@ use crate::AppState;
 
 pub mod create;
 pub mod delete;
+pub(crate) mod global;
 pub mod model;
 pub mod rankings;
 pub mod read;
