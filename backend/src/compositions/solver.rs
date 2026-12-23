@@ -74,6 +74,8 @@ fn assignments(
             .filter(|c| {
                 c.user_id == player.user_id
                     && !request.bans.contains(&c.agent)
+                    && !request.strategy.excluded.contains(&c.agent)
+                    && !super::model::map_exclusions(request.map).contains(&c.agent)
                     && player
                         .lock
                         .map_or_else(|| eligible(request, c), |agent| agent == c.agent)
@@ -220,6 +222,18 @@ fn evaluate(
     ))
 }
 
+// Prefer comfort and experience on equal scores. Resolve remaining ties per
+// map and lineup rather than consistently favoring low agent enum ordinals.
+fn ordering(map: crate::valorant::Map, score: u32, row: &ResultRow) -> (u32, u32, u32, u64) {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    map.hash(&mut hash);
+    for pick in &row.picks {
+        pick.agent.hash(&mut hash);
+    }
+    (score, row.comfort, row.experience, hash.finish())
+}
+
 pub fn generate(
     request: &Request,
     choices: &[Choice],
@@ -242,7 +256,7 @@ pub fn generate(
             )
         })
         .collect();
-    let mut best: Vec<(u32, ResultRow)> = Vec::new();
+    let mut best = Vec::<((u32,u32,u32,u64),ResultRow)>::new();
     let missing = assignments(request, choices, pairs, |state| {
         let Some((score, row)) = evaluate(
             state,
@@ -254,7 +268,8 @@ pub fn generate(
         ) else {
             return;
         };
-        if best.len() == 5 && best.last().is_some_and(|b| b.0 >= score) {
+        let key = ordering(request.map,score,&row);
+        if best.len() == 5 && best.last().is_some_and(|b| b.0 >= key) {
             return;
         }
         if let Some(idx) = best.iter().position(|(_, other)| {
@@ -263,12 +278,12 @@ pub fn generate(
                 .iter()
                 .all(|a| row.picks.iter().any(|b| a.agent == b.agent))
         }) {
-            if best.get(idx).is_some_and(|b| b.0 >= score) {
+            if best.get(idx).is_some_and(|b| b.0 >= key) {
                 return;
             }
             best.remove(idx);
         }
-        best.push((score, row));
+        best.push((key, row));
         best.sort_by_key(|r| std::cmp::Reverse(r.0));
         best.truncate(5);
     });

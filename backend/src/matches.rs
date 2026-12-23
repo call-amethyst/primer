@@ -40,7 +40,7 @@ struct MatchInput {
     map: Map,
     kind: Kind,
     custom_type: Option<String>,
-    opponent: String,
+    opponent: Option<String>,
     played_at: DateTime<Utc>,
     participants: Vec<Uuid>,
 }
@@ -58,7 +58,7 @@ impl MatchInput {
         };
         let mut seen = std::collections::HashSet::new();
         if !custom
-            || !valid_label(&self.opponent)
+            || self.opponent.as_deref().is_some_and(|s| !valid_label(s))
             || self.participants.iter().any(|id| !seen.insert(id))
         {
             return Err(Error::BadRequest);
@@ -73,7 +73,7 @@ struct Game {
     map: Map,
     kind: Kind,
     custom_type: Option<String>,
-    opponent: String,
+    opponent: Option<String>,
     played_at: DateTime<Utc>,
     participants: Vec<Uuid>,
     archived: bool,
@@ -292,7 +292,7 @@ mod tests {
             map: Map::Bind,
             kind: Kind::Other,
             custom_type: None,
-            opponent: "Team".into(),
+            opponent: None,
             played_at: Utc::now(),
             participants: vec![],
         };
@@ -301,6 +301,9 @@ mod tests {
         assert!(input.validate().is_err());
         input.custom_type = Some("Friendly".into());
         assert!(input.validate().is_ok());
+        input.opponent = Some(" ".into());
+        assert!(input.validate().is_err());
+        input.opponent = Some("Team".into());
         input.kind = Kind::Normal;
         assert!(input.validate().is_err());
         input.custom_type = None;

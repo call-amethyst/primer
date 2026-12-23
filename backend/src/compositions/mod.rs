@@ -36,6 +36,7 @@ async fn authorize(pool: &PgPool, user: Uuid, permission: Permission) -> Result<
 
 #[derive(Serialize, ToSchema)]
 struct Profile {
+    unavailable: Vec<Agent>,
     agent_roles: std::collections::HashMap<Agent, tactics::Role>,
     ratings: Vec<Rating>,
     defaults: Strategy,
@@ -50,6 +51,7 @@ async fn profile(
 ) -> Result<Json<Profile>, Error> {
     authorize(&state.pool, user.id, Permission::Compose).await?;
     Ok(Json(Profile {
+        unavailable: model::map_exclusions(map).to_vec(),
         agent_roles: Agent::iter().map(|a| (a, tactics::role(a))).collect(),
         ratings: repository::ratings(&state.pool, map).await?,
         defaults: Strategy::defaults(map),

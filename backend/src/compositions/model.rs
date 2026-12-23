@@ -40,6 +40,8 @@ pub enum Skill {
     Heal,
     Stun,
     Suppression,
+    Lineup,
+    Deafen,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -78,6 +80,8 @@ pub struct Strategy {
     pub roles: Vec<Limit>,
     #[serde(default)]
     pub duos: Vec<Duo>,
+    #[serde(default)]
+    pub excluded: Vec<Agent>,
 }
 const fn enabled() -> bool {
     true
@@ -86,13 +90,29 @@ impl Strategy {
     pub fn defaults(map: Map) -> Self {
         let rules = Skill::iter()
             .map(|skill| {
-                let (priority, target) = match (map, skill) {
-                    (Map::Bind | Map::Split, Skill::Smoke | Skill::Stall) => (5, 150),
-                    (Map::Haven | Map::Lotus, Skill::Info | Skill::Control) => (5, 180),
-                    (Map::Breeze | Map::Icebox, Skill::Reveal) => (5, 125),
-                    (_, Skill::Smoke | Skill::Entry | Skill::Info) => (5, 100),
-                    (_, Skill::Flash | Skill::Flank | Skill::Control) => (3, 100),
-                    _ => (1, 100),
+                let (primary, secondary) = match map {
+                    Map::Bind => (Skill::Stall, Skill::Flash),
+                    Map::Split => (Skill::Entry, Skill::Stun),
+                    Map::Haven => (Skill::Info, Skill::Flank),
+                    Map::Lotus => (Skill::Control, Skill::Entry),
+                    Map::Breeze => (Skill::Reveal, Skill::Smoke),
+                    Map::Icebox => (Skill::Stall, Skill::Reveal),
+                    Map::Ascent => (Skill::Info, Skill::Flash),
+                    Map::Fracture => (Skill::Stun, Skill::Entry),
+                    Map::Pearl => (Skill::Smoke, Skill::Info),
+                    Map::Sunset => (Skill::Flash, Skill::Control),
+                    Map::Abyss => (Skill::Reveal, Skill::Entry),
+                    Map::Corrode => (Skill::Control, Skill::Flash),
+                    Map::Summit => (Skill::Entry, Skill::Info),
+                };
+                let (priority, target) = if skill == primary {
+                    (10, 175)
+                } else if skill == secondary {
+                    (6, 125)
+                } else if skill == Skill::Smoke {
+                    (2, 100)
+                } else {
+                    (0, 100)
                 };
                 Rule {
                     skill,
@@ -115,6 +135,7 @@ impl Strategy {
                 })
                 .collect(),
             duos: Vec::new(),
+            excluded: Vec::new(),
             weights: Weights {
                 comfort: 15,
                 coverage: 50,
@@ -128,6 +149,7 @@ impl Strategy {
         let w = &self.weights;
         let mut seen = HashSet::new();
         tactics::valid(&self.roles, &self.duos)
+            && self.excluded.iter().collect::<HashSet<_>>().len() == self.excluded.len()
             && w.comfort > 0
             && [
                 w.comfort,
@@ -177,6 +199,13 @@ pub struct Request {
     pub allow_bad: bool,
     pub event_id: Option<Uuid>,
 }
+pub const fn map_exclusions(map: Map) -> &'static [Agent] {
+    match map {
+        Map::Breeze => &[Agent::Miks],
+        _ => &[],
+    }
+}
+
 impl Request {
     pub fn valid(&self) -> bool {
         let mut people = HashSet::new();

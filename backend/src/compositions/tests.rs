@@ -337,6 +337,7 @@ fn keep_player_assignments_until_duo_scoring() {
 fn auto_tuning_shrinks_small_samples_and_respects_disabled_rules() {
     use super::tuning::{Game, fit};
     let mut strategy = Strategy::defaults(Map::Bind);
+    for rule in &mut strategy.rules { rule.priority = 5; }
     let ratings = [Rating {
         agent: Agent::Jett,
         skill: Skill::Entry,
@@ -368,7 +369,8 @@ fn auto_tuning_shrinks_small_samples_and_respects_disabled_rules() {
 #[test]
 fn past_compositions_change_the_recommendation() {
     use super::tuning::Game;
-    let (req, mut choices) = fixture();
+    let (mut req, mut choices) = fixture();
+    for rule in &mut req.strategy.rules { rule.priority = 5; }
     let last = *choices.last().expect("last");
     choices.push(Choice {
         agent: Agent::Waylay,
@@ -424,4 +426,22 @@ fn explicit_lock_overrides_only_the_rating() {
     req.bans.push(Agent::Jett);
     assert!(!req.valid());
     assert!(run(&req, &choices).results.is_empty());
+}
+
+#[test]
+fn map_and_strategy_exclusions_override_locks() {
+    let (mut request, mut choices) = fixture();
+    let controller = choices.iter_mut().find(|c|c.agent==Agent::Omen).expect("controller");
+    controller.agent=Agent::Miks;
+    let run = |r:&Request| solver::generate(r,&choices,&[],&solver::Pairs::new(),&[]);
+    assert_eq!(run(&request).results.len(),1);
+    request.map=Map::Breeze;
+    request.strategy=Strategy::defaults(request.map);
+    assert!(run(&request).results.is_empty());
+    request.players.get_mut(2).expect("controller").lock=Some(Agent::Miks);
+    assert!(run(&request).results.is_empty());
+    request.map=Map::Bind;
+    request.strategy.excluded.push(Agent::Miks);
+    assert!(run(&request).results.is_empty());
+    assert_eq!(request.strategy.rules.iter().filter(|r|r.priority>0).count(),2);
 }
