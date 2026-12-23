@@ -312,7 +312,7 @@
         </div>
         @if (agent) {
           <div class="editor">
-            <div class="hub-stack summary">
+            <div #ratingEditor tabindex="-1" class="hub-stack summary">
               <div class="hub-row">
                 @if (art.get(agent); as image) { <img class="avatar" [src]="image" referrerpolicy="no-referrer" alt=""> }
                 <h2>{{ agent }} · {{ labels[skill] }}</h2>
@@ -338,7 +338,7 @@
               <div class="skills">
                 @for (r of orderedRules; track r.skill) {
                   @if (cells.get(agent+':'+r.skill); as rating) {
-                    <button class="skill hub-quiet" [attr.aria-pressed]="skill===r.skill" (click)="choose(agent,r.skill)">
+                    <button class="skill hub-quiet" [attr.aria-pressed]="skill===r.skill" (click)="choose(agent,r.skill); ratingEditor.focus(); ratingEditor.scrollIntoView({block: 'nearest'})">
                       <span>{{ labels[r.skill] }}</span><strong>{{ rating.value }}</strong>
                       <progress [value]="rating.value" max="100"></progress>
                     </button>
