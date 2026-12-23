@@ -64,6 +64,22 @@ describe('TeamComp', () => {
       expect.objectContaining({map:'BIND',allow_bad:false,allow_unrated:false}));
   });
 
+  it('explains why a wall controller needs a primary smoke slot', async () => {
+    const {fixture,page} = setup();
+    await fixture.whenStable();
+    page.profile!.tactical_roles = {VIPER:'slicer_controller', HARBOR:'slicer_controller', OMEN:'fighter_controller'};
+    page.settings!.roles[0].max = 1;
+    page.locks = {'0':'VIPER'};
+    await page.generate();
+    expect(page.error()).toContain('Controller-Maximum');
+    page.settings!.roles[0].max = 2;
+    expect(page.smokeConflict).toBe(false);
+    page.locks['1'] = 'HARBOR';
+    expect(page.smokeConflict).toBe(true);
+    page.locks['1'] = 'OMEN';
+    expect(page.smokeConflict).toBe(false);
+  });
+
   it('checks role capacity and treats reversed pairs as duplicates', async () => {
     const {fixture,page} = setup();
     await fixture.whenStable();

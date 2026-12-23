@@ -170,6 +170,16 @@
           <div class="planner">
             <div class="hub-stack">
               <h2>Rollen</h2>
+              @if (profile.tactical_roles) {
+                <small>Viper und Harbor brauchen zusätzlich Omen, Clove, Brimstone, Astra oder Miks. Bei maximal einem Controller sind beide ausgeschlossen.</small>
+                <details>
+                  <summary>Taktische Rollen</summary>
+                  <small>Bei Gleichstand zählen Bewegung, Info, Support und Sichtwände jeweils einmal.</small>
+                  @for (agent of agents; track agent) {
+                    <p>{{ agent }} · {{ labels[profile.agent_roles[agent]] }} · {{ job(agent) }}</p>
+                  }
+                </details>
+              }
               <div class="role-grid">
                 <strong>Rolle</strong><strong>Min.</strong><strong>Max.</strong>
                 @for (limit of settings.roles; track limit.role) {
@@ -259,7 +269,7 @@
                 @for (p of row.picks; track p.user_id) {
                   <div>
                     <ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" />
-                    <small>{{ labels[profile.agent_roles[p.agent]] }}</small>
+                    <small>{{ labels[profile.agent_roles[p.agent]] }} @if (job(p.agent); as role) { · {{ role }} }</small>
                     @if (locks[p.user_id] === p.agent) { <strong>Fixiert</strong> }
                     <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Spiele</small>
                   </div>
@@ -293,7 +303,7 @@
             <p role="status">Keine passende Aufstellung.
               @if (data.missing.length) { Keine erlaubten Picks für
                 @for (id of data.missing; track id) { <b>{{ api.name(id) }} </b> }
-              } @else { Prüfe Rollengrenzen, Mindestwerte, Spezialisten und doppelt benötigte Agenten. }
+              } @else { Prüfe Rollengrenzen, Mindestwerte, Spezialisten und doppelt benötigte Agenten. Viper und Harbor brauchen zusätzliche reguläre Smokes. }
             </p>
           }
         }

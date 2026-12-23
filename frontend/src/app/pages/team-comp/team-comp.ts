@@ -12,7 +12,7 @@ interface Duo { first_user: string; second_user: string; first: string; second: 
 interface Evidence extends Duo { record: {games: number; wins: number; losses: number} }
 interface Strategy { excluded: string[]; auto_tune: boolean; roles: Limit[]; duos: Duo[]; rules: Rule[]; weights: Record<string, number> }
 interface Rating { agent: string; skill: string; baseline: number; value: number; samples: number }
-interface Profile { unavailable: string[]; agent_roles: Record<string,string>; ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
+interface Profile { tactical_roles?: Record<string,string>; unavailable: string[]; agent_roles: Record<string,string>; ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
 interface Slot { id: string; premier: boolean; map: string | null; starts_at: string; opponent: string | null; kind: string }
 interface Game { id: string; map: string; opponent: string | null; played_at: string; rounds_for: number | null }
 interface Pick { user_id: string; agent: string }
@@ -49,6 +49,29 @@ export class TeamComp {
     familiarity: 'Gemeinsame Picks', performance: 'Duo-Ergebnisse',
     duelist: 'Duellant', controller: 'Controller', initiator: 'Initiator', sentinel: 'Wächter',
   };
+  readonly jobs: Record<string,string> = {
+    movement_duelist: 'Movement', fighter_duelist: 'Fighter',
+    info_initiator: 'Info', support_initiator: 'Support',
+    support_controller: 'Support', fighter_controller: 'Fighter', slicer_controller: 'Wall',
+    info_sentinel: 'Info', wall_sentinel: 'Blockade', fighter_sentinel: 'Fighter',
+    hybrid: 'Hybrid', flex: 'Flex',
+  };
+
+  job(agent: string) {
+    const key = this.profile?.tactical_roles?.[agent];
+    return key ? this.jobs[key] : undefined;
+  }
+
+  get smokeConflict() {
+    const roles = this.profile?.tactical_roles;
+    if (!roles) return false;
+    const locked = this.players.map(id => roles[this.locks[id]]);
+    const walls = locked.filter(role => role === 'slicer_controller').length;
+    const max = this.settings?.roles.find(limit => limit.role === 'controller')?.max ?? 5;
+    return walls > 0 && (walls >= max || (locked.filter(Boolean).length === 5 &&
+      !locked.some(role => role === 'support_controller' || role === 'fighter_controller')));
+  }
+
   readonly ranks: Record<string,string> = { MAIN:'Erste Wahl', GOOD:'Gut', AVERAGE:'Situativ', BAD:'Notfall', NOT_PLAYED:'Noch nie gespielt' };
   readonly factors = ['comfort','coverage','experience','familiarity','performance'] as const;
   readonly ruleFields = ['minimum','target','specialist','priority'] as const;
@@ -267,6 +290,10 @@ export class TeamComp {
 
   generate() {
     this.output.set(null);
+    if (this.smokeConflict) {
+      this.error.set('Viper und Harbor brauchen einen Controller mit regulären Smokes. Prüfe feste Picks und das Controller-Maximum unter Rollen & Duos.');
+      return;
+    }
     const locked = this.players.map(id => this.locks[id]).filter(Boolean);
     if (new Set(locked).size !== locked.length || locked.some(a => this.blocked.includes(a))) {
       this.error.set('Jeder feste Agent muss frei sein und darf nur einmal vorkommen.');
