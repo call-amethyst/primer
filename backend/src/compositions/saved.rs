@@ -81,7 +81,7 @@ async fn save(
     }
     let choices = repository::choices(&state.pool, &req).await?;
     let ratings = repository::ratings(&state.pool, req.map).await?;
-    let result = solver::generate(&req, &choices, &ratings, &solver::Pairs::new())
+    let result = solver::generate(&req, &choices, &ratings, &solver::Pairs::new(), &[])
         .results
         .into_iter()
         .next()

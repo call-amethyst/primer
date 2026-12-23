@@ -60,13 +60,13 @@ pub async fn choices(pool: &PgPool, input: &Request) -> Result<Vec<Choice>, Erro
 
 pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
     let rows = sqlx::query!(
-        r#"SELECT a.agent AS "first!: Agent",b.agent AS "second!: Agent",
+        r#"SELECT a.user_id AS "one!", b.user_id AS "two!", a.agent AS "first!: Agent",b.agent AS "second!: Agent",
  count(distinct a.match_id) AS "games!",
  count(distinct a.match_id) FILTER (WHERE m.rounds_for > m.rounds_against) AS "wins!",
  count(distinct a.match_id) FILTER (WHERE m.rounds_for < m.rounds_against) AS "losses!"
  FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent
  JOIN matches m ON m.id=a.match_id
- WHERE a.map=$1 AND m.rounds_for IS NOT NULL AND m.rounds_against IS NOT NULL GROUP BY a.agent,b.agent"#,
+ WHERE a.map=$1 AND a.user_id IS NOT NULL AND b.user_id IS NOT NULL AND m.rounds_for IS NOT NULL AND m.rounds_against IS NOT NULL GROUP BY a.user_id,b.user_id,a.agent,b.agent"#,
         map
     )
     .fetch_all(pool)
@@ -75,7 +75,7 @@ pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
         .into_iter()
         .map(|r| {
             (
-                (r.first, r.second),
+                ((r.one, r.first), (r.two, r.second)),
                 Record {
                     games: u32::try_from(r.games).unwrap_or_default(),
                     wins: u32::try_from(r.wins).unwrap_or_default(),
@@ -84,6 +84,15 @@ pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
             )
         })
         .collect())
+}
+
+pub async fn games(pool: &PgPool, map: Map) -> Result<Vec<super::tuning::Game>, Error> {
+    sqlx::query_as!(super::tuning::Game, r#"SELECT array_agg(h.agent) AS "agents!: Vec<Agent>",
+        (m.rounds_for > m.rounds_against) AS "won!"
+        FROM team_agent_history h JOIN matches m ON m.id=h.match_id
+        WHERE h.map=$1 AND m.rounds_for <> m.rounds_against
+        GROUP BY m.id HAVING count(*)=5 AND count(DISTINCT h.agent)=5"#, map)
+        .fetch_all(pool).await.map_err(Error::from)
 }
 
 pub async fn presets(pool: &PgPool, map: Map) -> Result<Vec<Preset>, Error> {
@@ -95,7 +104,13 @@ pub async fn presets(pool: &PgPool, map: Map) -> Result<Vec<Preset>, Error> {
     .await?
     .into_iter()
     .map(|row| {
-        let strategy: Strategy = serde_json::from_str(&row.settings.ok_or(Error::Internal)?)
+        let mut settings: serde_json::Value = serde_json::from_str(&row.settings.ok_or(Error::Internal)?)
+                .map_err(|_| Error::Internal)?;
+            // Old agent-only bonuses must never apply to an arbitrary pair of users.
+            if let Some(duos) = settings.get_mut("duos").and_then(serde_json::Value::as_array_mut) {
+                duos.retain(|d| d.get("first_user").is_some() && d.get("second_user").is_some());
+            }
+            let strategy: Strategy = serde_json::from_value(settings)
             .map_err(|_| Error::Internal)?;
         Ok(Preset {
             name: row.name,

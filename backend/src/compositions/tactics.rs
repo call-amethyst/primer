@@ -3,6 +3,7 @@ use crate::valorant::Agent;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -52,6 +53,8 @@ pub fn limits() -> Vec<Limit> {
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct Duo {
+    pub first_user: Uuid,
+    pub second_user: Uuid,
     pub first: Agent,
     pub second: Agent,
     pub bonus: u8,
@@ -68,10 +71,12 @@ pub fn valid(limits: &[Limit], duos: &[Duo]) -> bool {
         && limits.iter().map(|l| l.max).sum::<u8>() >= 5
         && duos.len() <= 30
         && duos.iter().all(|d| {
-            d.first != d.second
+            let users = (d.first_user.min(d.second_user), d.first_user.max(d.second_user));
+            d.first_user != d.second_user && !d.first_user.is_nil() && !d.second_user.is_nil()
+                && d.first != d.second
                 && (1..=10).contains(&d.bonus)
-                && !seen.contains(&(d.second, d.first))
-                && seen.insert((d.first, d.second))
+                && !seen.contains(&(users, d.second, d.first))
+                && seen.insert((users, d.first, d.second))
         })
 }
 
@@ -105,10 +110,13 @@ impl Record {
     }
 }
 
-pub type Pairs = HashMap<(Agent, Agent), Record>;
+pub type Assignment = (Uuid, Agent);
+pub type Pairs = HashMap<(Assignment, Assignment), Record>;
 
 #[derive(Serialize, ToSchema)]
 pub struct Evidence {
+    pub first_user: Uuid,
+    pub second_user: Uuid,
     pub first: Agent,
     pub second: Agent,
     pub record: Record,
@@ -130,15 +138,19 @@ pub fn assess(picks: &[Choice], pairs: &Pairs, duos: &[Duo]) -> Assessment {
         for other in picks.iter().take(i) {
             let first = pick.agent;
             let second = other.agent;
+            let one = (pick.user_id, first);
+            let two = (other.user_id, second);
             let record = pairs
-                .get(&(first, second))
-                .or_else(|| pairs.get(&(second, first)))
+                .get(&(one, two))
+                .or_else(|| pairs.get(&(two, one)))
                 .copied()
                 .unwrap_or_default();
             let bonus = duos
                 .iter()
                 .find(|d| {
-                    (d.first, d.second) == (first, second) || (d.first, d.second) == (second, first)
+                    ((d.first_user,d.second_user) == (pick.user_id,other.user_id)
+                        || (d.first_user,d.second_user) == (other.user_id,pick.user_id))
+                    && ((d.first, d.second) == (first, second) || (d.first, d.second) == (second, first))
                 })
                 .map_or(0, |d| d.bonus);
             result.bonus = result.bonus.saturating_add(u32::from(bonus)).min(10);
@@ -146,6 +158,8 @@ pub fn assess(picks: &[Choice], pairs: &Pairs, duos: &[Duo]) -> Assessment {
             points = points.saturating_add(record.performance());
             if bonus > 0 || record.games > 0 {
                 result.evidence.push(Evidence {
+                    first_user: pick.user_id,
+                    second_user: other.user_id,
                     first,
                     second,
                     record,

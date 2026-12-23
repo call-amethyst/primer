@@ -1,0 +1,44 @@
+name: Check backend
+on:
+  push:
+    branches: [feat/team-comp-generator]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 4s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgres://postgres:localtest@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all --check
+        continue-on-error: true
+      - run: |
+          for f in migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+          rm -f .sqlx/query-*.json
+          mkdir -p .sqlx
+          SQLX_OFFLINE_DIR="$PWD/.sqlx" cargo check --workspace --all-targets --locked
+      - run: SQLX_OFFLINE=true cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: SQLX_OFFLINE=true cargo test --workspace --locked
+        if: success() || failure()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-check
+          include-hidden-files: true
+          path: |
+            backend/Cargo.lock
+            backend/.sqlx/*.json

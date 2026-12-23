@@ -5,6 +5,7 @@ mod solver;
 mod tactics;
 #[cfg(test)]
 mod tests;
+mod tuning;
 
 use crate::{
     AppState,
@@ -163,9 +164,10 @@ async fn generate(
     let choices = repository::choices(&state.pool, &input).await?;
     let ratings = repository::ratings(&state.pool, input.map).await?;
     let pairs = repository::pairs(&state.pool, input.map).await?;
+    let games = repository::games(&state.pool, input.map).await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        Json(solver::generate(&input, &choices, &ratings, &pairs))
+        Json(solver::generate(&input, &choices, &ratings, &pairs, &games))
     })
     .await
     .map_err(|_| Error::Internal)

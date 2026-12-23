@@ -70,6 +70,8 @@ pub struct Weights {
 }
 #[derive(Serialize, Deserialize, ToSchema, Clone)]
 pub struct Strategy {
+    #[serde(default = "enabled")]
+    pub auto_tune: bool,
     pub rules: Vec<Rule>,
     pub weights: Weights,
     #[serde(default = "tactics::limits")]
@@ -77,6 +79,7 @@ pub struct Strategy {
     #[serde(default)]
     pub duos: Vec<Duo>,
 }
+const fn enabled() -> bool { true }
 impl Strategy {
     pub fn defaults(map: Map) -> Self {
         let rules = Skill::iter()
@@ -99,6 +102,7 @@ impl Strategy {
             })
             .collect();
         Self {
+            auto_tune: true,
             rules,
             roles: tactics::limits()
                 .into_iter()
@@ -108,17 +112,13 @@ impl Strategy {
                     l
                 })
                 .collect(),
-            duos: vec![Duo {
-                first: Agent::Jett,
-                second: Agent::Waylay,
-                bonus: 5,
-            }],
+            duos: Vec::new(),
             weights: Weights {
-                comfort: 45,
-                coverage: 40,
+                comfort: 15,
+                coverage: 50,
                 experience: 10,
                 familiarity: 5,
-                performance: 10,
+                performance: 20,
             },
         }
     }
@@ -222,6 +222,7 @@ pub struct ResultRow {
 }
 #[derive(Serialize, ToSchema)]
 pub struct Suggestions {
+    pub tuning: super::tuning::Tuning,
     pub results: Vec<ResultRow>,
     pub missing: Vec<Uuid>,
 }

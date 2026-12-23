@@ -1,5 +1,6 @@
-//! Exact dynamic programming. For a fixed agent set and weakest rank,
-//! future utility and pair bonuses are identical across partial assignments.
+//! Keep player-specific assignments distinct until all applicable duo scores
+//! are known. Stream the final player so the full search never accumulates.
+use super::tuning::{self, Game, Tuning};
 use super::model::{Choice, Coverage, Rating, Request, ResultRow, Strategy, Suggestions};
 use crate::valorant::{Agent, Rank};
 use std::collections::{BTreeMap, HashMap};
@@ -48,13 +49,22 @@ impl Partial {
     }
 }
 
-fn assignments(request: &Request, choices: &[Choice]) -> (Vec<Partial>, Vec<uuid::Uuid>) {
+fn assignments(request: &Request, choices: &[Choice], pairs: &Pairs, mut visit: impl FnMut(Partial)) -> Vec<uuid::Uuid> {
     let bits: HashMap<_, _> = Agent::iter()
         .zip((0..64).map(|i| 1_u64.wrapping_shl(i)))
         .collect();
-    let mut states = BTreeMap::from([((0_u64, 100_u32), Partial::default())]);
+    let mut sensitive = std::collections::HashSet::new();
+    for &(one,two) in pairs.keys() {
+        sensitive.extend([one,two]);
+    }
+    for duo in &request.strategy.duos {
+        for user in [duo.first_user,duo.second_user] {
+            sensitive.extend([(user,duo.first),(user,duo.second)]);
+        }
+    }
+    let mut states = BTreeMap::from([((0_u64, 0_u128), Partial::default())]);
     let mut missing = Vec::new();
-    for player in &request.players {
+    for (index,player) in request.players.iter().enumerate() {
         let pool: Vec<_> = choices
             .iter()
             .filter(|c| {
@@ -67,7 +77,7 @@ fn assignments(request: &Request, choices: &[Choice]) -> (Vec<Partial>, Vec<uuid
             missing.push(player.user_id);
         }
         let mut next = BTreeMap::new();
-        for ((mask, worst), partial) in &states {
+        for ((mask, signature), partial) in &states {
             for choice in &pool {
                 let Some(bit) = bits.get(&choice.agent) else {
                     continue;
@@ -76,7 +86,11 @@ fn assignments(request: &Request, choices: &[Choice]) -> (Vec<Partial>, Vec<uuid
                     continue;
                 }
                 let points = comfort(choice.rank);
-                let key = (mask | bit, (*worst).min(points));
+                // Each slot records its agent ordinal only if the association affects a pair.
+                let code = if sensitive.contains(&(player.user_id,choice.agent)) {
+                    u128::from(bit.trailing_zeros()).saturating_add(1)
+                } else { 0 };
+                let key = (mask | bit, signature.wrapping_shl(8) | code);
                 let mut candidate = Partial {
                     comfort: partial.comfort.saturating_add(points),
                     experience: partial
@@ -84,6 +98,12 @@ fn assignments(request: &Request, choices: &[Choice]) -> (Vec<Partial>, Vec<uuid
                         .saturating_add(choice.experience.unsigned_abs()),
                     picks: Vec::new(),
                 };
+                if index == 4 {
+                    candidate.picks.clone_from(&partial.picks);
+                    candidate.picks.push(**choice);
+                    visit(candidate);
+                    continue;
+                }
                 if next.get(&key).is_some_and(|existing: &Partial| {
                     existing.quality(&request.strategy) >= candidate.quality(&request.strategy)
                 }) {
@@ -96,7 +116,7 @@ fn assignments(request: &Request, choices: &[Choice]) -> (Vec<Partial>, Vec<uuid
         }
         states = next;
     }
-    (states.into_values().collect(), missing)
+    missing
 }
 
 type Values = HashMap<(Agent, super::model::Skill), u32>;
@@ -106,6 +126,7 @@ fn evaluate(
     s: &Strategy,
     values: &Values,
     pairs: &Pairs,
+    tuning: &Tuning,
 ) -> Option<(u32, ResultRow)> {
     if !tactics::fits(&partial.picks, &s.roles) {
         return None;
@@ -128,7 +149,7 @@ fn evaluate(
             return None;
         }
         let target = u32::from(rule.target);
-        let priority = u32::from(rule.priority);
+        let priority = tuning.priority(rule.skill,rule.priority);
         let fraction = total.min(target).saturating_mul(100).checked_div(target)?;
         points = points.saturating_add(priority.saturating_mul(fraction));
         priorities = priorities.saturating_add(priority);
@@ -153,7 +174,6 @@ fn evaluate(
     .map(u32::from)
     .sum::<u32>()
     .saturating_mul(5);
-    let worst = partial.picks.iter().map(|p| comfort(p.rank)).min()?;
     let bonus = coverage
         .saturating_mul(u32::from(tactical))
         .saturating_add(
@@ -167,11 +187,7 @@ fn evaluate(
                 .saturating_mul(u32::from(w.familiarity)),
         );
     let raw = partial.quality(s).saturating_add(bonus.saturating_mul(5));
-    // Deduct up to ten points for a player outside the comfortable tiers.
-    let penalty = (80_u32.saturating_sub(worst) / 6).saturating_mul(divisor);
-    let score = raw
-        .saturating_add(assessment.bonus.saturating_mul(divisor))
-        .saturating_sub(penalty);
+    let score = raw.saturating_add(assessment.bonus.saturating_mul(divisor));
     Some((
         score,
         ResultRow {
@@ -194,7 +210,9 @@ pub fn generate(
     choices: &[Choice],
     ratings: &[Rating],
     pairs: &Pairs,
+    games: &[Game],
 ) -> Suggestions {
+    let tuning = tuning::fit(&request.strategy, ratings, games);
     let values = ratings
         .iter()
         .map(|r| {
@@ -204,14 +222,13 @@ pub fn generate(
             )
         })
         .collect();
-    let (states, missing) = assignments(request, choices);
     let mut best: Vec<(u32, ResultRow)> = Vec::new();
-    for state in states {
-        let Some((score, row)) = evaluate(state, &request.strategy, &values, pairs) else {
-            continue;
+    let missing = assignments(request, choices, pairs, |state| {
+        let Some((score, row)) = evaluate(state, &request.strategy, &values, pairs, &tuning) else {
+            return;
         };
         if best.len() == 5 && best.last().is_some_and(|b| b.0 >= score) {
-            continue;
+            return;
         }
         if let Some(idx) = best.iter().position(|(_, other)| {
             other
@@ -220,15 +237,16 @@ pub fn generate(
                 .all(|a| row.picks.iter().any(|b| a.agent == b.agent))
         }) {
             if best.get(idx).is_some_and(|b| b.0 >= score) {
-                continue;
+                return;
             }
             best.remove(idx);
         }
         best.push((score, row));
         best.sort_by_key(|r| std::cmp::Reverse(r.0));
         best.truncate(5);
-    }
+    });
     Suggestions {
+        tuning,
         results: best.into_iter().map(|(_, r)| r).collect(),
         missing,
     }
