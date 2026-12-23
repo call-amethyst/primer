@@ -9,7 +9,9 @@ Use a matching Team Hub frontend with this API. Startup applies the new migratio
 
 ## Roles and preferred pairs
 
-**Teamcomp → Rollen & Duos** sets hard limits, including for locked picks. New map defaults require exactly one controller and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. To play double controller set the controller maximum to two.
+**Teamcomp → Rollen & Duos** sets hard limits, including for locked picks. New map defaults allow one or two controllers and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. Existing presets retain their limits. With a maximum of one controller, Viper and Harbor are excluded. Set the maximum to two to pair either with Omen, Clove, Brimstone, Astra or Miks. Two wall controllers alone cannot cover the primary smoke slot, even when locked. Map exclusions still apply.
+
+The profile exposes tactical_roles alongside agent_roles. The tactical groups follow the [viewer summary of the SC guide](https://www.youtube.com/watch?v=XQ45SQyh5Io&lc=UgyUMQ9hAUV4UD1Gv7h4AaABAg). Hush was unlisted and uses Flex. After equal score, comfort and experience, the solver prefers more distinct jobs across movement, information, support and wall smokes. Hybrids retain their individual ability ratings.
 
 Select two players, then choose **Double Dash** to fill Jett and Waylay or select two agents manually. Click **Duo hinzufügen** and save a named strategy for this map. The two players can swap those agents. Substituting either player removes the bonus. Use locks if a specific player must take a particular agent. Each rule adds 1–10 points with a combined cap of ten.
 
