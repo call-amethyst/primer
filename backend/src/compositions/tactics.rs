@@ -6,6 +6,7 @@ use utoipa::ToSchema;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, Debug)]
 #[serde(rename_all = "lowercase")]
+#[schema(as = AgentRole)]
 pub enum Role {
     Controller,
     Duelist,
@@ -15,9 +16,9 @@ pub enum Role {
 
 pub const fn role(agent: Agent) -> Role {
     use Agent::{
-        Astra, Breach, Brimstone, Chamber, Clove, Cypher, Deadlock, Fade, Gekko, Harbor, Hush,
-        Iso, Jett, KAYO, Killjoy, Miks, Neon, Omen, Phoenix, Raze, Reyna, Sage, Skye, Sova,
-        Tejo, Veto, Viper, Vyse, Waylay, Yoru,
+        Astra, Breach, Brimstone, Chamber, Clove, Cypher, Deadlock, Fade, Gekko, Harbor, Hush, Iso,
+        Jett, KAYO, Killjoy, Miks, Neon, Omen, Phoenix, Raze, Reyna, Sage, Skye, Sova, Tejo, Veto,
+        Viper, Vyse, Waylay, Yoru,
     };
     match agent {
         Astra | Brimstone | Clove | Harbor | Miks | Omen | Viper => Role::Controller,
@@ -35,9 +36,18 @@ pub struct Limit {
 }
 
 pub fn limits() -> Vec<Limit> {
-    [Role::Controller, Role::Duelist, Role::Initiator, Role::Sentinel]
-        .map(|role| Limit { role, min: 0, max: 5 })
-        .to_vec()
+    [
+        Role::Controller,
+        Role::Duelist,
+        Role::Initiator,
+        Role::Sentinel,
+    ]
+    .map(|role| Limit {
+        role,
+        min: 0,
+        max: 5,
+    })
+    .to_vec()
 }
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
@@ -51,13 +61,17 @@ pub fn valid(limits: &[Limit], duos: &[Duo]) -> bool {
     let mut roles = HashSet::new();
     let mut seen = HashSet::new();
     limits.len() == 4
-        && limits.iter().all(|l| roles.insert(l.role) && l.min <= l.max && l.max <= 5)
+        && limits
+            .iter()
+            .all(|l| roles.insert(l.role) && l.min <= l.max && l.max <= 5)
         && limits.iter().map(|l| l.min).sum::<u8>() <= 5
         && limits.iter().map(|l| l.max).sum::<u8>() >= 5
         && duos.len() <= 30
         && duos.iter().all(|d| {
-            d.first != d.second && (1..=10).contains(&d.bonus)
-                && !seen.contains(&(d.second, d.first)) && seen.insert((d.first, d.second))
+            d.first != d.second
+                && (1..=10).contains(&d.bonus)
+                && !seen.contains(&(d.second, d.first))
+                && seen.insert((d.first, d.second))
         })
 }
 
@@ -78,8 +92,12 @@ pub struct Record {
 impl Record {
     // Four neutral games as a prior. Draws count half.
     fn performance(self) -> u32 {
-        let draws = self.games.saturating_sub(self.wins).saturating_sub(self.losses);
-        self.wins.saturating_mul(100)
+        let draws = self
+            .games
+            .saturating_sub(self.wins)
+            .saturating_sub(self.losses);
+        self.wins
+            .saturating_mul(100)
             .saturating_add(draws.saturating_mul(50))
             .saturating_add(200)
             .checked_div(self.games.saturating_add(4))
@@ -112,16 +130,27 @@ pub fn assess(picks: &[Choice], pairs: &Pairs, duos: &[Duo]) -> Assessment {
         for other in picks.iter().take(i) {
             let first = pick.agent;
             let second = other.agent;
-            let record = pairs.get(&(first, second)).or_else(|| pairs.get(&(second, first)))
-                .copied().unwrap_or_default();
-            let bonus = duos.iter().find(|d| {
-                (d.first, d.second) == (first, second) || (d.first, d.second) == (second, first)
-            }).map_or(0, |d| d.bonus);
+            let record = pairs
+                .get(&(first, second))
+                .or_else(|| pairs.get(&(second, first)))
+                .copied()
+                .unwrap_or_default();
+            let bonus = duos
+                .iter()
+                .find(|d| {
+                    (d.first, d.second) == (first, second) || (d.first, d.second) == (second, first)
+                })
+                .map_or(0, |d| d.bonus);
             result.bonus = result.bonus.saturating_add(u32::from(bonus)).min(10);
             result.familiarity = result.familiarity.saturating_add(record.games.min(5));
             points = points.saturating_add(record.performance());
             if bonus > 0 || record.games > 0 {
-                result.evidence.push(Evidence { first, second, record, bonus });
+                result.evidence.push(Evidence {
+                    first,
+                    second,
+                    record,
+                    bonus,
+                });
             }
         }
     }

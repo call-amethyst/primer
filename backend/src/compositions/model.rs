@@ -100,12 +100,19 @@ impl Strategy {
             .collect();
         Self {
             rules,
-            roles: tactics::limits().into_iter().map(|mut l| {
-                l.min = u8::from(matches!(l.role, Role::Controller | Role::Duelist));
-                l.max = if l.role == Role::Controller { 1 } else { 2 };
-                l
-            }).collect(),
-            duos: vec![Duo { first: Agent::Jett, second: Agent::Waylay, bonus: 5 }],
+            roles: tactics::limits()
+                .into_iter()
+                .map(|mut l| {
+                    l.min = u8::from(matches!(l.role, Role::Controller | Role::Duelist));
+                    l.max = if l.role == Role::Controller { 1 } else { 2 };
+                    l
+                })
+                .collect(),
+            duos: vec![Duo {
+                first: Agent::Jett,
+                second: Agent::Waylay,
+                bonus: 5,
+            }],
             weights: Weights {
                 comfort: 45,
                 coverage: 40,
@@ -120,9 +127,15 @@ impl Strategy {
         let mut seen = HashSet::new();
         tactics::valid(&self.roles, &self.duos)
             && w.comfort > 0
-            && [w.comfort, w.coverage, w.experience, w.familiarity, w.performance]
-                .iter()
-                .all(|v| *v <= 100)
+            && [
+                w.comfort,
+                w.coverage,
+                w.experience,
+                w.familiarity,
+                w.performance,
+            ]
+            .iter()
+            .all(|v| *v <= 100)
             && self.rules.len() == Skill::iter().len()
             && self.rules.iter().all(|r| {
                 seen.insert(r.skill)

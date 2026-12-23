@@ -87,6 +87,41 @@
                 <button [class.hub-quiet]="preset !== p.name" (click)="applyPreset(p.name)">{{ p.name }}</button>
               }
             </div>
+            <details open>
+              <summary>Rollen und Synergien</summary>
+              <div class="role-grid">
+                <strong>Rolle</strong><strong>Min.</strong><strong>Max.</strong>
+                @for (limit of settings.roles; track limit.role) {
+                  <span>{{ labels[limit.role] }}</span>
+                  <input type="number" min="0" max="5" [attr.aria-label]="labels[limit.role]+' Minimum'"
+                    [(ngModel)]="limit.min" (ngModelChange)="output.set(null)">
+                  <input type="number" min="0" max="5" [attr.aria-label]="labels[limit.role]+' Maximum'"
+                    [(ngModel)]="limit.max" (ngModelChange)="output.set(null)">
+                }
+              </div>
+              @if (invalidLimits) { <p class="hub-error">Die Rollengrenzen müssen zusammen fünf Plätze erlauben.</p> }
+              <strong>Bevorzugte Duos</strong>
+              <p class="hub-muted">Ein Duo gibt 1–10 Bonuspunkte, alle Duos zusammen höchstens 10. Für Double Dash wähle Jett und Waylay.</p>
+              @for (duo of settings.duos; track duo) {
+                <div class="hub-row">
+                  <strong>{{ duo.first }} + {{ duo.second }}</strong>
+                  <label>Bonus<input type="number" min="1" max="10" [(ngModel)]="duo.bonus" (ngModelChange)="output.set(null)"></label>
+                  <button class="hub-quiet" (click)="settings.duos.splice($index,1); output.set(null)">Entfernen</button>
+                </div>
+              }
+              @if (invalidBonus) { <p class="hub-error">Bitte eine ganze Zahl von 1 bis 10 wählen.</p> }
+              <div class="hub-row">
+                <select aria-label="Erster Agent" [(ngModel)]="first">
+                  <option value="">Agent 1</option>
+                  @for (a of agents; track a) { <option [value]="a">{{ a }}</option> }
+                </select>
+                <select aria-label="Zweiter Agent" [(ngModel)]="second">
+                  <option value="">Agent 2</option>
+                  @for (a of agents; track a) { <option [value]="a" [disabled]="a===first">{{ a }}</option> }
+                </select>
+                <button [disabled]="!first || !second || duplicateDuo || settings.duos.length>=30" (click)="addDuo()">Duo hinzufügen</button>
+              </div>
+            </details>
             <details>
               <summary>Fähigkeiten und Gewichtung anpassen</summary>
               <p class="hub-muted">Minimum und Spezialist sind Pflicht. Das Ziel begrenzt den Bonus. Spezialist gilt für einen einzelnen Agenten.</p>
@@ -110,19 +145,19 @@
                   <label>{{ labels[key] }}<input type="number" [min]="key==='comfort'?1:0" max="100" [(ngModel)]="settings.weights[key]" (ngModelChange)="output.set(null)"></label>
                 }
               </div>
+            </details>
               <div class="hub-row">
                 <label>Name<input maxlength="60" [(ngModel)]="preset"></label>
-                <button [disabled]="!preset.trim()" (click)="storePreset()">Strategie speichern</button>
+                <button [disabled]="!preset.trim() || invalidLimits || invalidBonus" (click)="storePreset()">Strategie speichern</button>
                 <button class="hub-danger" [disabled]="!preset.trim()" (click)="storePreset(true)">Löschen</button>
               </div>
-            </details>
             <p>Erste Wahl und gute Picks sind erlaubt. Zusätzlich zulassen</p>
             <div class="hub-row">
               <label class="hub-check"><input type="checkbox" [(ngModel)]="average" (change)="output.set(null)">Situativ</label>
               <label class="hub-check"><input type="checkbox" [(ngModel)]="unrated" (change)="output.set(null)">Unbewertet</label>
               <label class="hub-check"><input type="checkbox" [(ngModel)]="bad" (change)="output.set(null)">Notfall</label>
             </div>
-            <button [disabled]="players.length!==5" (click)="generate()">Aufstellungen berechnen</button>
+            <button [disabled]="players.length!==5 || invalidLimits || invalidBonus" (click)="generate()">Aufstellungen berechnen</button>
           </div>
         </div>
         @if (output(); as data) {
@@ -139,6 +174,7 @@
                 @for (p of row.picks; track p.user_id) {
                   <div>
                     <ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" />
+                    <small>{{ labels[profile.agent_roles[p.agent]] }}</small>
                     <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Spiele</small>
                   </div>
                 }
@@ -146,6 +182,19 @@
               <div class="hub-row">
                 @for (key of factors; track key) { <strong>{{ labels[key] }} {{ row[key] }}</strong> }
               </div>
+              <details>
+                <summary>Duos auf {{ map }} · +{{ row.bonus }} Bonuspunkte</summary>
+                <p class="hub-muted">Jedes der zehn Paare startet mit vier neutralen Spielen. Ohne Daten liegt der Wert bei 50. Die Bilanz zeigt nur echte Spiele unseres Teams.</p>
+                @for (pair of row.evidence; track $index) {
+                  <div class="hub-row">
+                    <strong>{{ pair.first }} + {{ pair.second }}</strong>
+                    @if (pair.bonus) { <strong>+{{ pair.bonus }}</strong> }
+                    @if (pair.record; as r) {
+                      Spiele {{ r.games }} · Siege {{ r.wins }} · Niederlagen {{ r.losses }} · Remis {{ r.games-r.wins-r.losses }}
+                    }
+                  </div>
+                } @empty { <p>Keine gemeinsamen Spiele oder bevorzugten Duos.</p> }
+              </details>
               <details>
                 <summary>Abdeckung pro Fähigkeit</summary>
                 @for (b of row.breakdown; track b.skill) {
@@ -157,7 +206,7 @@
             <p role="status">Keine passende Aufstellung.
               @if (data.missing.length) { Keine erlaubten Picks für
                 @for (id of data.missing; track id) { <b>{{ api.name(id) }} </b> }
-              } @else { Prüfe Mindestwerte, Spezialisten und doppelt benötigte Agenten. }
+              } @else { Prüfe Rollengrenzen, Mindestwerte, Spezialisten und doppelt benötigte Agenten. }
             </p>
           }
         }

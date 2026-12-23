@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.agent AS \"first!: Agent\",b.agent AS \"second!: Agent\",\n count(distinct a.match_id) AS \"games!\"\n FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent\n WHERE a.map=$1 GROUP BY a.agent,b.agent",
+  "query": "SELECT a.agent AS \"first!: Agent\",b.agent AS \"second!: Agent\",\n count(distinct a.match_id) AS \"games!\",\n count(distinct a.match_id) FILTER (WHERE m.rounds_for > m.rounds_against) AS \"wins!\",\n count(distinct a.match_id) FILTER (WHERE m.rounds_for < m.rounds_against) AS \"losses!\"\n FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent\n JOIN matches m ON m.id=a.match_id\n WHERE a.map=$1 AND m.rounds_for IS NOT NULL AND m.rounds_against IS NOT NULL GROUP BY a.agent,b.agent",
   "describe": {
     "columns": [
       {
@@ -106,6 +106,18 @@
         "name": "games!",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "wins!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "losses!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -137,8 +149,10 @@
     "nullable": [
       true,
       true,
+      null,
+      null,
       null
     ]
   },
-  "hash": "1cab0772b83042c077fb4ece165dba3c44f7bb123d6a4843e2a582f7c022bbff"
+  "hash": "6b6a3b8abbed10ab0e8a39d48995a91e95a1b56d65f65771b07c0fa404cf8e39"
 }

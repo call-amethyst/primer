@@ -21,6 +21,7 @@ use axum::{
 use model::{Preset, Rating, Request, Skill, Strategy, Suggestions};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use strum::IntoEnumIterator;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -33,6 +34,7 @@ async fn authorize(pool: &PgPool, user: Uuid, permission: Permission) -> Result<
 
 #[derive(Serialize, ToSchema)]
 struct Profile {
+    agent_roles: std::collections::HashMap<Agent, tactics::Role>,
     ratings: Vec<Rating>,
     defaults: Strategy,
     presets: Vec<Preset>,
@@ -46,6 +48,7 @@ async fn profile(
 ) -> Result<Json<Profile>, Error> {
     authorize(&state.pool, user.id, Permission::Compose).await?;
     Ok(Json(Profile {
+        agent_roles: Agent::iter().map(|a| (a, tactics::role(a))).collect(),
         ratings: repository::ratings(&state.pool, map).await?,
         defaults: Strategy::defaults(map),
         presets: repository::presets(&state.pool, map).await?,

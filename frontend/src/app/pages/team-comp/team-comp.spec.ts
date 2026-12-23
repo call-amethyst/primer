@@ -15,7 +15,7 @@ describe('TeamComp', () => {
         if (path === '/maps') return {maps:['BIND']};
         if (path === '/agents') return {agents:['JETT','SOVA']};
         if (path === '/compositions/generate') return {results:[],missing:[]};
-        return {ratings:[],presets:[],defaults:{rules:[],weights:{comfort:45}}};
+        return {ratings:[],presets:[],defaults:{roles:[{role:"controller",min:0,max:5}],duos:[],rules:[],weights:{comfort:45}}};
       }),
       list: vi.fn().mockResolvedValue([]),
     };
@@ -38,6 +38,24 @@ describe('TeamComp', () => {
     await page.generate();
     expect(api.call).toHaveBeenLastCalledWith('/compositions/generate','POST',
       expect.objectContaining({map:'BIND',allow_bad:false,allow_unrated:false}));
+  });
+
+  it('checks role capacity and treats reversed pairs as duplicates', async () => {
+    const {fixture,page} = setup();
+    await fixture.whenStable();
+    expect(page.invalidLimits).toBe(false);
+    page.settings!.roles[0].max = 1;
+    expect(page.invalidLimits).toBe(true);
+    page.first = 'JETT';
+    page.second = 'SOVA';
+    page.addDuo();
+    page.first = 'SOVA';
+    page.second = 'JETT';
+    page.addDuo();
+    expect(page.settings!.duos).toHaveLength(1);
+    page.applyPreset('');
+    expect(page.settings!.duos).toHaveLength(0);
+    expect(page.invalidLimits).toBe(false);
   });
 
   it('keeps saved lineups visible without exposing coach tools', async () => {

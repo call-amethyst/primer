@@ -158,7 +158,11 @@ async fn observed_utility(pool: sqlx::PgPool) -> Result<(), crate::error::Error>
     ).execute(&pool).await?;
     let history = repository::pairs(&pool, Map::Bind).await?;
     assert_eq!(history.len(), 1);
-    assert!(history.values().any(|r| r.games == 1 && r.wins == 1 && r.losses == 0));
+    assert!(
+        history
+            .values()
+            .any(|r| r.games == 1 && r.wins == 1 && r.losses == 0)
+    );
     assert!(repository::pairs(&pool, Map::Haven).await?.is_empty());
     let state = app_state(pool.clone());
     for value in [90, 40] {
@@ -195,23 +199,57 @@ fn roles_and_duos() {
         choices.push(Choice { agent, ..last });
     }
     let mut pairs = solver::Pairs::new();
-    let run = |r: &Request, history: &solver::Pairs| solver::generate(r, &choices, &[], history).results;
-    let top = |r: &Request, history: &solver::Pairs| run(r, history).into_iter().next().expect("result");
+    let run =
+        |r: &Request, history: &solver::Pairs| solver::generate(r, &choices, &[], history).results;
+    let top =
+        |r: &Request, history: &solver::Pairs| run(r, history).into_iter().next().expect("result");
     assert_eq!(run(&req, &pairs).len(), 2);
     assert_eq!(top(&req, &pairs).bonus, 5);
-    req.strategy.duos.push(Duo { first: Agent::Waylay, second: Agent::Jett, bonus: 1 });
+    req.strategy.duos.push(Duo {
+        first: Agent::Waylay,
+        second: Agent::Jett,
+        bonus: 1,
+    });
     assert!(!req.valid());
     req.strategy.duos.clear();
     assert!(req.valid());
-    pairs.insert((Agent::Jett, Agent::Waylay), Record { games: 6, wins: 6, losses: 0 });
-    pairs.insert((Agent::Reyna, Agent::Jett), Record { games: 6, wins: 0, losses: 6 });
-    assert!(top(&req, &pairs).picks.iter().any(|c| c.agent == Agent::Waylay));
+    pairs.insert(
+        (Agent::Jett, Agent::Waylay),
+        Record {
+            games: 6,
+            wins: 6,
+            losses: 0,
+        },
+    );
+    pairs.insert(
+        (Agent::Reyna, Agent::Jett),
+        Record {
+            games: 6,
+            wins: 0,
+            losses: 6,
+        },
+    );
+    assert!(
+        top(&req, &pairs)
+            .picks
+            .iter()
+            .any(|c| c.agent == Agent::Waylay)
+    );
     for rule in &mut req.strategy.roles {
-        if rule.role == Role::Controller { rule.max = 2; }
-        if rule.role == Role::Duelist { rule.max = 1; }
+        if rule.role == Role::Controller {
+            rule.max = 2;
+        }
+        if rule.role == Role::Duelist {
+            rule.max = 1;
+        }
     }
     assert_eq!(run(&req, &pairs).len(), 1);
-    assert!(top(&req, &pairs).picks.iter().any(|c| c.agent == Agent::Astra));
+    assert!(
+        top(&req, &pairs)
+            .picks
+            .iter()
+            .any(|c| c.agent == Agent::Astra)
+    );
 }
 
 #[test]
@@ -220,7 +258,11 @@ fn legacy_strategy() {
     let fields = json.as_object_mut().expect("object");
     fields.remove("roles");
     fields.remove("duos");
-    fields.get_mut("weights").and_then(serde_json::Value::as_object_mut).expect("weights").remove("performance");
+    fields
+        .get_mut("weights")
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("weights")
+        .remove("performance");
     let legacy: Strategy = serde_json::from_value(json).expect("old preset");
     assert!(legacy.valid());
     assert_eq!(legacy.weights.performance, 0);

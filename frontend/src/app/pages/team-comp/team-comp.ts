@@ -6,9 +6,12 @@ import { Api } from '../../api';
 import { Artwork, artKey } from '../../artwork';
 
 interface Rule { skill: string; minimum: number; target: number; specialist: number; priority: number }
-interface Strategy { rules: Rule[]; weights: Record<string, number> }
+interface Limit { role: string; min: number; max: number }
+interface Duo { first: string; second: string; bonus: number }
+interface Evidence extends Duo { record: {games: number; wins: number; losses: number} }
+interface Strategy { roles: Limit[]; duos: Duo[]; rules: Rule[]; weights: Record<string, number> }
 interface Rating { agent: string; skill: string; baseline: number; value: number; samples: number }
-interface Profile { ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
+interface Profile { agent_roles: Record<string,string>; ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
 interface Slot { id: string; map: string | null; starts_at: string; opponent: string | null; kind: string }
 interface Game { id: string; map: string; opponent: string; played_at: string; rounds_for: number | null }
 interface Pick { user_id: string; agent: string }
@@ -16,6 +19,7 @@ interface Saved { id: string; name: string; map: string; event_id: string | null
 interface Lineup {
   picks: (Pick & {rank: string | null; games: number})[];
   score: number; comfort: number; coverage: number; experience: number; familiarity: number;
+  performance: number; bonus: number; evidence: Evidence[];
   breakdown: {skill: string; total: number; target: number}[];
 }
 interface Output { results: Lineup[]; missing: string[] }
@@ -39,10 +43,11 @@ export class TeamComp {
     entry: 'Entry', flash: 'Flash', debuff: 'Debuff', buff: 'Buff', pull: 'Sog', smoke: 'Smokes',
     flank: 'Flankenschutz', molly: 'Molly', reveal: 'Aufdeckung', heal: 'Heilung', stun: 'Betäubung',
     suppression: 'Unterdrückung', comfort: 'Komfort', coverage: 'Taktik', experience: 'Erfahrung',
-    familiarity: 'Gemeinsame Picks',
+    familiarity: 'Gemeinsame Picks', performance: 'Duo-Ergebnisse',
+    duelist: 'Duellant', controller: 'Controller', initiator: 'Initiator', sentinel: 'Wächter',
   };
   readonly ranks: Record<string,string> = { MAIN:'Erste Wahl', GOOD:'Gut', AVERAGE:'Situativ', BAD:'Notfall' };
-  readonly factors = ['comfort','coverage','experience','familiarity'] as const;
+  readonly factors = ['comfort','coverage','experience','familiarity','performance'] as const;
   readonly ruleFields = ['minimum','target','specialist','priority'] as const;
   tab = 'Generator';
   map = '';
@@ -57,6 +62,8 @@ export class TeamComp {
   bad = false;
   profile?: Profile;
   settings?: Strategy;
+  first = '';
+  second = '';
   preset = '';
   title = '';
   saved: Saved[] = [];
@@ -137,8 +144,33 @@ export class TeamComp {
   }
 
   applyPreset(name: string) {
+    this.first = this.second = '';
     this.preset = name;
     this.settings = structuredClone(this.profile?.presets.find(p => p.name === name)?.strategy ?? this.profile?.defaults);
+    this.output.set(null);
+  }
+
+  get invalidLimits() {
+    const roles = this.settings?.roles ?? [];
+    return roles.some(r => !Number.isInteger(r.min) || !Number.isInteger(r.max) ||
+      r.min < 0 || r.max > 5 || r.min > r.max) ||
+      roles.reduce((sum,r) => sum + r.min, 0) > 5 || roles.reduce((sum,r) => sum + r.max, 0) < 5;
+  }
+
+  get invalidBonus() {
+    return this.settings?.duos.some(d => !Number.isInteger(d.bonus) || d.bonus < 1 || d.bonus > 10);
+  }
+
+  get duplicateDuo() {
+    return this.first === this.second || this.settings?.duos.some(d =>
+      (d.first === this.first && d.second === this.second) ||
+      (d.first === this.second && d.second === this.first));
+  }
+
+  addDuo() {
+    if (!this.settings || !this.first || !this.second || this.duplicateDuo || this.settings.duos.length >= 30) return;
+    this.settings.duos.push({first:this.first, second:this.second, bonus:5});
+    this.first = this.second = '';
     this.output.set(null);
   }
 

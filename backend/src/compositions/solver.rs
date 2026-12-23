@@ -5,8 +5,8 @@ use crate::valorant::{Agent, Rank};
 use std::collections::{BTreeMap, HashMap};
 use strum::IntoEnumIterator;
 
-pub use super::tactics::Pairs;
 use super::tactics;
+pub use super::tactics::Pairs;
 
 const fn comfort(rank: Option<Rank>) -> u32 {
     match rank {
@@ -107,7 +107,9 @@ fn evaluate(
     values: &Values,
     pairs: &Pairs,
 ) -> Option<(u32, ResultRow)> {
-    if !tactics::fits(&partial.picks, &s.roles) { return None; }
+    if !tactics::fits(&partial.picks, &s.roles) {
+        return None;
+    }
     let mut points = 0_u32;
     let mut priorities = 0_u32;
     let mut breakdown = Vec::new();
@@ -140,20 +142,36 @@ fn evaluate(
     let assessment = tactics::assess(&partial.picks, pairs, &s.duos);
     let w = &s.weights;
     let tactical = if priorities == 0 { 0 } else { w.coverage };
-    let divisor = [w.comfort, tactical, w.experience, w.familiarity, w.performance]
-        .into_iter()
-        .map(u32::from)
-        .sum::<u32>()
-        .saturating_mul(5);
+    let divisor = [
+        w.comfort,
+        tactical,
+        w.experience,
+        w.familiarity,
+        w.performance,
+    ]
+    .into_iter()
+    .map(u32::from)
+    .sum::<u32>()
+    .saturating_mul(5);
     let worst = partial.picks.iter().map(|p| comfort(p.rank)).min()?;
     let bonus = coverage
         .saturating_mul(u32::from(tactical))
-        .saturating_add(assessment.performance.saturating_mul(u32::from(w.performance)))
-        .saturating_add(assessment.familiarity.saturating_mul(u32::from(w.familiarity)));
+        .saturating_add(
+            assessment
+                .performance
+                .saturating_mul(u32::from(w.performance)),
+        )
+        .saturating_add(
+            assessment
+                .familiarity
+                .saturating_mul(u32::from(w.familiarity)),
+        );
     let raw = partial.quality(s).saturating_add(bonus.saturating_mul(5));
     // Deduct up to ten points for a player outside the comfortable tiers.
     let penalty = (80_u32.saturating_sub(worst) / 6).saturating_mul(divisor);
-    let score = raw.saturating_add(assessment.bonus.saturating_mul(divisor)).saturating_sub(penalty);
+    let score = raw
+        .saturating_add(assessment.bonus.saturating_mul(divisor))
+        .saturating_sub(penalty);
     Some((
         score,
         ResultRow {

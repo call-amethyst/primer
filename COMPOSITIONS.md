@@ -7,6 +7,14 @@ Run the [team hub](TEAM-HUB.md) and API together. Startup applies the new migrat
 3. Lock any required picks, ban unwanted agents and calculate. The default pool includes only MAIN and GOOD. Average, unrated and emergency picks each require opting in. NOT_PLAYED always excludes the agent, even for a lock.
 4. Compare up to five distinct agent sets. To evaluate a specific lineup, lock all five picks. Name and save a result to share it with everyone on the team. A saved lineup is a snapshot. Recalculate after attendance or preference changes.
 
+## Roles and preferred pairs
+
+**Teamcomp → Rollen und Synergien** sets hard limits, including for locked picks. New map defaults require exactly one controller and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. To play double controller set the controller maximum to two.
+
+Jett and Waylay start with a five-point Double Dash bonus. Any preferred pair can earn 1–10 points, in either order. The combined bonus is capped at ten points. It never makes a banned or ineligible pick valid. Remove a pair to drop its bonus. To guarantee a duo, lock both agents to eligible players. Save a named strategy to reuse these settings on the map.
+
+Previously saved strategies keep unrestricted roles, no preferred pairs and zero weight for pair outcomes. Choose **Map-Standard** to start with the new settings or edit an existing strategy and save it.
+
 ## How to tune a map
 
 The defaults are starting estimates. Save named strategies for alternatives. Each of the 16 capabilities has a required minimum across the five picks, a target where extra coverage stops helping, a minimum for the strongest specialist and a relative priority from 0 to 10. A priority of zero skips scoring for that skill. Its minimum and specialist constraints still apply.
@@ -21,6 +29,9 @@ The Rust solver uses dynamic programming over distinct agent sets and the weakes
 | Coverage | 40 | Priority-weighted share of each capability target met |
 | Experience | 10 | Linked player picks, doubled on this map and doubled again within the last 90 days, with diminishing returns |
 | Familiarity | 5 | How often the team picked each pair on this map, capped at five games per pair |
+| Pair outcomes | 10 | Average of ten pair scores from our completed, unarchived matches on this map |
+
+Each pair starts at 50 with four neutral games. Its score is 100 × (wins + half the draws + 2) / (games + 4), rounded down. One win yields 60. A pair with no matches stays at 50. Expand **Duos** on a result for the actual records and bonuses. Shared results reflect the entire lineup and opposition, so they cannot establish that a duo caused a win.
 
 Scores compare options under the same settings. They do not predict win probability.
 
@@ -57,7 +68,7 @@ Use the authenticated /api/v1 prefix.
 | --- | --- | --- |
 | GET | /global-rankings | Own global ratings |
 | PUT, DELETE | /global-rankings/{agent} | Set or clear one rating |
-| GET | /compositions/{map}/profile | Defaults, named strategies and effective capability values with sample counts |
+| GET | /compositions/{map}/profile | Agent roles, defaults, named strategies and effective capability values with sample counts |
 | PUT | /compositions/{map}/strategies | Save a named strategy |
 | DELETE | /compositions/{map}/strategies/{name} | Remove a strategy |
 | PUT | /compositions/capabilities | Set agent, skill and value. Include match_id for a review |
