@@ -20,14 +20,14 @@ const fn comfort(rank: Option<Rank>) -> u32 {
     }
 }
 
-fn eligible(request: &Request, choice: &Choice) -> bool {
+const fn eligible(request: &Request, choice: &Choice) -> bool {
     match choice.rank {
-            Some(Rank::Main | Rank::Good) => true,
-            Some(Rank::Average) => request.allow_average,
-            Some(Rank::Bad) => request.allow_bad,
-            Some(Rank::NotPlayed) => false,
-            None => request.allow_unrated,
-        }
+        Some(Rank::Main | Rank::Good) => true,
+        Some(Rank::Average) => request.allow_average,
+        Some(Rank::Bad) => request.allow_bad,
+        Some(Rank::NotPlayed) => false,
+        None => request.allow_unrated,
+    }
 }
 
 #[derive(Clone, Default)]
@@ -74,7 +74,9 @@ fn assignments(
             .filter(|c| {
                 c.user_id == player.user_id
                     && !request.bans.contains(&c.agent)
-                    && player.lock.map_or_else(|| eligible(request, c), |agent| agent == c.agent)
+                    && player
+                        .lock
+                        .map_or_else(|| eligible(request, c), |agent| agent == c.agent)
             })
             .collect();
         if pool.is_empty() {
@@ -195,9 +197,11 @@ fn evaluate(
         );
     let raw = partial.quality(s).saturating_add(bonus.saturating_mul(5));
     let model_points = table.and_then(|model| model.offset(&partial.picks));
-    let delta = i32::from(model_points.unwrap_or_default())
-        .saturating_mul(i32::try_from(divisor).ok()?);
-    let score = raw.saturating_add(assessment.bonus.saturating_mul(divisor)).saturating_add_signed(delta);
+    let delta =
+        i32::from(model_points.unwrap_or_default()).saturating_mul(i32::try_from(divisor).ok()?);
+    let score = raw
+        .saturating_add(assessment.bonus.saturating_mul(divisor))
+        .saturating_add_signed(delta);
     Some((
         score,
         ResultRow {
@@ -223,7 +227,11 @@ pub fn generate(
     pairs: &Pairs,
     games: &[Game],
 ) -> Suggestions {
-    let trained = request.strategy.auto_tune.then(|| super::trained::active(request.map)).flatten();
+    let trained = request
+        .strategy
+        .auto_tune
+        .then(|| super::trained::active(request.map))
+        .flatten();
     let tuning = tuning::fit(&request.strategy, ratings, games);
     let values = ratings
         .iter()
@@ -236,7 +244,14 @@ pub fn generate(
         .collect();
     let mut best: Vec<(u32, ResultRow)> = Vec::new();
     let missing = assignments(request, choices, pairs, |state| {
-        let Some((score, row)) = evaluate(state, &request.strategy, &values, pairs, &tuning, trained.map(|(_,table)| table)) else {
+        let Some((score, row)) = evaluate(
+            state,
+            &request.strategy,
+            &values,
+            pairs,
+            &tuning,
+            trained.map(|(_, table)| table),
+        ) else {
             return;
         };
         if best.len() == 5 && best.last().is_some_and(|b| b.0 >= score) {
@@ -258,7 +273,7 @@ pub fn generate(
         best.truncate(5);
     });
     Suggestions {
-        estimator: trained.map(|(kind,_)|kind),
+        estimator: trained.map(|(kind, _)| kind),
         tuning,
         results: best.into_iter().map(|(_, r)| r).collect(),
         missing,
