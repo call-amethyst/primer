@@ -1,3 +1,4 @@
+use super::tactics::{self, Duo, Evidence, Limit, Role};
 use crate::valorant::{Agent, Map, Rank};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -64,11 +65,17 @@ pub struct Weights {
     pub coverage: u16,
     pub experience: u16,
     pub familiarity: u16,
+    #[serde(default)]
+    pub performance: u16,
 }
 #[derive(Serialize, Deserialize, ToSchema, Clone)]
 pub struct Strategy {
     pub rules: Vec<Rule>,
     pub weights: Weights,
+    #[serde(default = "tactics::limits")]
+    pub roles: Vec<Limit>,
+    #[serde(default)]
+    pub duos: Vec<Duo>,
 }
 impl Strategy {
     pub fn defaults(map: Map) -> Self {
@@ -93,19 +100,27 @@ impl Strategy {
             .collect();
         Self {
             rules,
+            roles: tactics::limits().into_iter().map(|mut l| {
+                l.min = u8::from(matches!(l.role, Role::Controller | Role::Duelist));
+                l.max = if l.role == Role::Controller { 1 } else { 2 };
+                l
+            }).collect(),
+            duos: vec![Duo { first: Agent::Jett, second: Agent::Waylay, bonus: 5 }],
             weights: Weights {
                 comfort: 45,
                 coverage: 40,
                 experience: 10,
                 familiarity: 5,
+                performance: 10,
             },
         }
     }
     pub fn valid(&self) -> bool {
         let w = &self.weights;
         let mut seen = HashSet::new();
-        w.comfort > 0
-            && [w.comfort, w.coverage, w.experience, w.familiarity]
+        tactics::valid(&self.roles, &self.duos)
+            && w.comfort > 0
+            && [w.comfort, w.coverage, w.experience, w.familiarity, w.performance]
                 .iter()
                 .all(|v| *v <= 100)
             && self.rules.len() == Skill::iter().len()
@@ -187,6 +202,9 @@ pub struct ResultRow {
     pub coverage: u32,
     pub experience: u32,
     pub familiarity: u32,
+    pub performance: u32,
+    pub bonus: u32,
+    pub evidence: Vec<Evidence>,
     pub breakdown: Vec<Coverage>,
 }
 #[derive(Serialize, ToSchema)]

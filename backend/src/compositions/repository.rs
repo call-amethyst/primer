@@ -1,6 +1,6 @@
 use super::{
     model::{Choice, Preset, Rating, Request, Skill, Strategy},
-    solver::Pairs,
+    tactics::{Pairs, Record},
 };
 use crate::{
     error::Error,
@@ -61,9 +61,12 @@ pub async fn choices(pool: &PgPool, input: &Request) -> Result<Vec<Choice>, Erro
 pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
     let rows = sqlx::query!(
         r#"SELECT a.agent AS "first!: Agent",b.agent AS "second!: Agent",
- count(distinct a.match_id) AS "games!"
+ count(distinct a.match_id) AS "games!",
+ count(distinct a.match_id) FILTER (WHERE m.rounds_for > m.rounds_against) AS "wins!",
+ count(distinct a.match_id) FILTER (WHERE m.rounds_for < m.rounds_against) AS "losses!"
  FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent
- WHERE a.map=$1 GROUP BY a.agent,b.agent"#,
+ JOIN matches m ON m.id=a.match_id
+ WHERE a.map=$1 AND m.rounds_for IS NOT NULL AND m.rounds_against IS NOT NULL GROUP BY a.agent,b.agent"#,
         map
     )
     .fetch_all(pool)
@@ -73,7 +76,11 @@ pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
         .map(|r| {
             (
                 (r.first, r.second),
-                u32::try_from(r.games).unwrap_or_default(),
+                Record {
+                    games: u32::try_from(r.games).unwrap_or_default(),
+                    wins: u32::try_from(r.wins).unwrap_or_default(),
+                    losses: u32::try_from(r.losses).unwrap_or_default(),
+                },
             )
         })
         .collect())

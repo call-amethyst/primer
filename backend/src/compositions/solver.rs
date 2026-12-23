@@ -5,7 +5,8 @@ use crate::valorant::{Agent, Rank};
 use std::collections::{BTreeMap, HashMap};
 use strum::IntoEnumIterator;
 
-pub type Pairs = HashMap<(Agent, Agent), u32>;
+pub use super::tactics::Pairs;
+use super::tactics;
 
 const fn comfort(rank: Option<Rank>) -> u32 {
     match rank {
@@ -98,21 +99,6 @@ fn assignments(request: &Request, choices: &[Choice]) -> (Vec<Partial>, Vec<uuid
     (states.into_values().collect(), missing)
 }
 
-fn familiarity(picks: &[Choice], pairs: &Pairs) -> u32 {
-    let mut total = 0_u32;
-    for (i, p) in picks.iter().enumerate() {
-        for q in picks.iter().take(i) {
-            let count = pairs
-                .get(&(p.agent, q.agent))
-                .or_else(|| pairs.get(&(q.agent, p.agent)))
-                .copied()
-                .unwrap_or_default();
-            total = total.saturating_add(count.min(5).saturating_mul(10));
-        }
-    }
-    50_u32.saturating_add(total / 10)
-}
-
 type Values = HashMap<(Agent, super::model::Skill), u32>;
 
 fn evaluate(
@@ -121,6 +107,7 @@ fn evaluate(
     values: &Values,
     pairs: &Pairs,
 ) -> Option<(u32, ResultRow)> {
+    if !tactics::fits(&partial.picks, &s.roles) { return None; }
     let mut points = 0_u32;
     let mut priorities = 0_u32;
     let mut breakdown = Vec::new();
@@ -150,10 +137,10 @@ fn evaluate(
         });
     }
     let coverage = points.checked_div(priorities).unwrap_or_default();
-    let familiarity = familiarity(&partial.picks, pairs);
+    let assessment = tactics::assess(&partial.picks, pairs, &s.duos);
     let w = &s.weights;
     let tactical = if priorities == 0 { 0 } else { w.coverage };
-    let divisor = [w.comfort, tactical, w.experience, w.familiarity]
+    let divisor = [w.comfort, tactical, w.experience, w.familiarity, w.performance]
         .into_iter()
         .map(u32::from)
         .sum::<u32>()
@@ -161,19 +148,23 @@ fn evaluate(
     let worst = partial.picks.iter().map(|p| comfort(p.rank)).min()?;
     let bonus = coverage
         .saturating_mul(u32::from(tactical))
-        .saturating_add(familiarity.saturating_mul(u32::from(w.familiarity)));
+        .saturating_add(assessment.performance.saturating_mul(u32::from(w.performance)))
+        .saturating_add(assessment.familiarity.saturating_mul(u32::from(w.familiarity)));
     let raw = partial.quality(s).saturating_add(bonus.saturating_mul(5));
     // Deduct up to ten points for a player outside the comfortable tiers.
     let penalty = (80_u32.saturating_sub(worst) / 6).saturating_mul(divisor);
-    let score = raw.saturating_sub(penalty);
+    let score = raw.saturating_add(assessment.bonus.saturating_mul(divisor)).saturating_sub(penalty);
     Some((
         score,
         ResultRow {
-            score: score.checked_div(divisor)?,
+            score: score.checked_div(divisor)?.min(100),
             comfort: partial.comfort / 5,
             experience: partial.experience / 5,
             coverage,
-            familiarity,
+            familiarity: assessment.familiarity,
+            performance: assessment.performance,
+            bonus: assessment.bonus,
+            evidence: assessment.evidence,
             breakdown,
             picks: partial.picks,
         },

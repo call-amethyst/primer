@@ -2,6 +2,7 @@ mod model;
 mod repository;
 mod saved;
 mod solver;
+mod tactics;
 #[cfg(test)]
 mod tests;
 
