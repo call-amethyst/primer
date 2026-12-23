@@ -2,9 +2,8 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Api, ApiError } from '../../api';
 import { Artwork } from '../../artwork';
+import { Answer, attendanceLabels, Member, Status } from '../../attendance';
 
-type Status = 'available' | 'unknown' | 'unavailable';
-type Answer = Status | null;
 type Kind = 'practice' | 'scrim' | 'normal' | 'playoff' | 'other';
 
 interface EventSlot {
@@ -17,12 +16,6 @@ interface EventSlot {
   opponent: string | null;
   premier: boolean;
   my_status: Answer;
-}
-
-interface Member {
-  user_id: string;
-  name: string;
-  status: Answer;
 }
 
 const kinds: Record<Kind, string> = {
@@ -43,9 +36,7 @@ export class Schedule {
   readonly art = inject(Artwork);
   readonly timezone = clock.resolvedOptions().timeZone;
   readonly options: Status[] = ['available', 'unknown', 'unavailable'];
-  readonly labels: Record<Status, string> = {
-    available: 'Dabei', unknown: 'Noch unsicher', unavailable: 'Kann nicht',
-  };
+  readonly labels = attendanceLabels;
   readonly events = signal<EventSlot[]>([]);
   readonly selected = signal<string | null>(null);
   readonly current = computed(() => this.events().find(e => e.id === this.selected()));

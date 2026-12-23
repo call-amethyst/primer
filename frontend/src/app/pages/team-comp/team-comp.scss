@@ -42,3 +42,6 @@ input[type=number] { width: 6rem; min-height: 2.4rem; padding: .45rem; }
   .picks { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .tabs button { flex: 1 1 7rem; }
 }
+
+.player .hub-check small { display: block; font-weight: 500; }
+.player .hub-check .hub-error { color: var(--danger); }

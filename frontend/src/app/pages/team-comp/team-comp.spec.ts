@@ -12,6 +12,11 @@ describe('TeamComp', () => {
       team: () => ({ teammates, compose, coach:false }),
       call: vi.fn(async (path:string) => {
         if (path === '/compositions') return [];
+        if (path === '/schedule/m/attendance') {
+          return ['available','unknown','unavailable',null,null,null].map((status,i) => ({
+            user_id: String(i), name: 'Player '+i, status,
+          }));
+        }
         if (path === '/maps') return {maps:['BIND']};
         if (path === '/agents') return {agents:['JETT','SOVA']};
         if (path === '/compositions/generate') return {results:[],missing:[]};
@@ -26,6 +31,25 @@ describe('TeamComp', () => {
     const fixture = TestBed.createComponent(TeamComp);
     return {fixture,page:fixture.componentInstance,api};
   }
+
+  it('shows all replies and lets a planner include anyone in an event lineup', async () => {
+    const {fixture,page,api} = setup();
+    await fixture.whenStable();
+    page.slots = [{id:'m',map:'BIND',starts_at:'2030-01-01T10:00:00Z',opponent:null,kind:'scrim',premier:false}];
+    await page.changeEvent('m');
+    fixture.detectChanges();
+    const roster: HTMLElement = fixture.nativeElement.querySelector('#players');
+    for (const label of ['Dabei','Noch unsicher','Kann nicht','Offen']) {
+      expect(roster.textContent).toContain(label);
+    }
+    const boxes = roster.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect(boxes).toHaveLength(6);
+    Array.from(boxes).slice(1).forEach(box => box.click());
+    expect(page.players).toEqual(['1','2','3','4','5']);
+    await page.generate();
+    expect(api.call).toHaveBeenLastCalledWith('/compositions/generate','POST',
+      expect.objectContaining({event_id:'m',players:page.players.map(user_id => ({user_id,lock:null}))}));
+  });
 
   it('starts with five players and blocks conflicting locks', async () => {
     const {fixture,page,api} = setup();

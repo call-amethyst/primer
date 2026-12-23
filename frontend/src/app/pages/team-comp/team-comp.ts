@@ -1,3 +1,4 @@
+import { Answer, attendanceLabels, Member } from '../../attendance';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -69,7 +70,8 @@ export class TeamComp {
   map = '';
   maps: string[] = [];
   agents: string[] = [];
-  roster: {id:string; name:string}[] = [];
+  readonly attendanceLabels = attendanceLabels;
+  roster: {id: string; name: string; status: Answer}[] = [];
   players: string[] = [];
   locks: Record<string,string> = {};
   bans: string[] = [];
@@ -165,13 +167,15 @@ export class TeamComp {
 
   async useEvent(id: string) {
     const slot = this.slots.find(s => s.id === id);
-    const roster = slot ? (await this.api.call<{user_id:string;name:string;status:string|null}[]>(
-      '/schedule/' + id + '/attendance')).filter(m => m.status === 'available').map(m => ({id:m.user_id,name:m.name}))
-      : this.api.team()?.teammates ?? [];
+    const roster = slot
+      ? (await this.api.call<Member[]>('/schedule/' + id + '/attendance'))
+          .map(({user_id, name, status}) => ({id: user_id, name, status}))
+      : (this.api.team()?.teammates ?? []).map(member => ({...member, status: null}));
+    const initial = slot ? roster.filter(m => m.status === 'available') : roster;
     await this.useMap(slot?.map || this.map || this.maps[0]);
     this.event = id;
     this.roster = roster;
-    this.players = roster.length === 5 ? roster.map(m => m.id) : [];
+    this.players = initial.length === 5 ? initial.map(m => m.id) : [];
     this.locks = {};
   }
 

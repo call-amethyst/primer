@@ -57,13 +57,18 @@
       @if (tab === 'Generator') {
         <div class="planner">
           <div class="hub-stack" id="players">
-            <h2>{{ event ? 'Zusagen' : 'Spieler' }} · {{ players.length }}/5</h2>
+            <h2>Spieler · {{ players.length }}/5</h2>
+            @if (event) { <small>Die Rückmeldungen dienen zur Orientierung. Du kannst alle Spieler auswählen.</small> }
             <small>Feste Picks überschreiben die persönliche Wertung, auch „Noch nie gespielt“. Sperren und Rollengrenzen gelten weiterhin.</small>
             @for (p of roster; track p.id) {
               <div class="player">
                 <label class="hub-check">
                   <input type="checkbox" [checked]="players.includes(p.id)" [disabled]="players.length===5 && !players.includes(p.id)" (change)="toggle(players,p.id)">
-                  {{ p.name }}
+                  <span>{{ p.name }}
+                    @if (event) {
+                      <small [class.hub-error]="p.status === 'unavailable'">{{ p.status ? attendanceLabels[p.status] : 'Offen' }}</small>
+                    }
+                  </span>
                 </label>
                 @if (players.includes(p.id)) {
                   <select [attr.aria-label]="'Agent für ' + p.name" [(ngModel)]="locks[p.id]" (ngModelChange)="output.set(null)">
