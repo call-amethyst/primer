@@ -12,6 +12,8 @@ export interface Team {
   admin: boolean;
   manage_matches: boolean;
   moderate: boolean;
+  compose: boolean;
+  coach: boolean;
   diagnostics: boolean;
   teammates: { id: string; name: string }[];
 }

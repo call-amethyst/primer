@@ -3,7 +3,7 @@
 Run the API and frontend from this branch together. The login flow now loads
 `GET /api/v1/team` after authentication. It returns the caller's permissions
 and active teammate IDs and display names. The full account directory is still
-admin-only. No schema changes are required.
+admin-only. The API applies migrations on startup. See the [composition guide](COMPOSITIONS.md) for rankings and team planning.
 
 ## Try it locally
 

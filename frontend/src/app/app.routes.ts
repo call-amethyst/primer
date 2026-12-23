@@ -13,6 +13,7 @@ export const routes: Routes = [
   { path: 'home', component: Homepage },
   { path: 'schedule', canActivate: [signedIn], loadComponent: () => import('./pages/schedule/schedule').then(m => m.Schedule) },
   { path: 'matches', canActivate: [signedIn], loadComponent: () => import('./pages/matches/matches').then(m => m.Matches) },
+  { path: 'compositions', canActivate: [signedIn], loadComponent: () => import('./pages/team-comp/team-comp').then(m => m.TeamComp) },
   { path: 'rankings', canActivate: [signedIn], loadComponent: () => import('./pages/rankings/rankings').then(m => m.Rankings) },
   { path: 'team', canActivate: [signedIn, admin], loadComponent: () => import('./pages/team/team').then(m => m.TeamPage) },
   { path: '**', redirectTo: 'home' },

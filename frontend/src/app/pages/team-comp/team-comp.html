@@ -1,1 +1,290 @@
-<p>team-comp works!</p>
+@if (api.team(); as me) {
+  <section class="hub-panel hub-stack">
+    <div class="hub-row">
+      <h1>Teamcomp</h1>
+      @if (me.compose) {
+        <button [class.hub-quiet]="tab !== 'Generator'" (click)="tab='Generator'">Generator</button>
+        @if (me.coach) {
+          <button [class.hub-quiet]="tab !== 'Fähigkeiten'" (click)="tab='Fähigkeiten'">Fähigkeiten</button>
+        }
+        <button [class.hub-quiet]="tab !== 'Gespeichert'" (click)="tab='Gespeichert'">Gespeichert</button>
+      }
+    </div>
+    <p class="hub-error" role="alert">{{ error() }}</p>
+    @if (busy()) { <small role="status">Bitte warten …</small> }
+    @else if (notice()) { <small role="status">{{ notice() }}</small> }
+    @if (error() && !profile) { <button (click)="load()">Erneut versuchen</button> }
+    <fieldset class="hub-stack" [disabled]="busy()">
+    @if (tab === 'Gespeichert') {
+      @for (c of saved; track c.id) {
+        <article class="hub-stack">
+          <div class="hub-row">
+            <h2>{{ c.name }} · {{ c.map }}</h2>
+            @if (me.compose) { <button class="hub-danger" (click)="remove(c)">Löschen</button> }
+          </div>
+          @if (c.event_id) {
+            @if (eventFor(c.event_id); as date) {
+              <small>{{ date.starts_at | date:'dd.MM.yy HH:mm' }} · {{ date.opponent || 'Premier' }}</small>
+            } @else { <small>Termin nicht mehr im Spielplan</small> }
+          }
+          <div class="picks">
+            @for (p of c.picks; track p.user_id) {
+              <div><ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" /></div>
+            }
+          </div>
+        </article>
+      } @empty { <p>Noch keine gespeicherten Aufstellungen.</p> }
+    } @else if (settings && profile) {
+      <div class="setup">
+        <label>Termin
+          <select [ngModel]="event" (ngModelChange)="changeEvent($event)">
+            <option value="">Freie Planung</option>
+            @for (s of slots; track s.id) {
+              <option [value]="s.id">{{ s.starts_at | date:'dd.MM. HH:mm' }} · {{ s.opponent || s.kind }} · {{ s.map || 'Map offen' }}</option>
+            }
+          </select>
+        </label>
+        <label>Map
+          <select [disabled]="!!slot?.map" [ngModel]="map" (ngModelChange)="changeMap($event)">
+            @for (m of maps; track m) { <option [value]="m">{{ m }}</option> }
+          </select>
+        </label>
+        @if (art.get(map); as image) { <img [src]="image" alt="" referrerpolicy="no-referrer"> }
+      </div>
+      @if (tab === 'Generator') {
+        <div class="hub-grid">
+          <div class="hub-stack" id="players">
+            <h2>{{ event ? 'Zusagen' : 'Spieler' }} · {{ players.length }}/5</h2>
+            <small>Feste Picks überschreiben die persönliche Wertung, auch „Noch nie gespielt“. Sperren und Rollengrenzen gelten weiterhin.</small>
+            @for (p of roster; track p.id) {
+              <div class="player">
+                <label class="hub-check">
+                  <input type="checkbox" [checked]="players.includes(p.id)" [disabled]="players.length===5 && !players.includes(p.id)" (change)="toggle(players,p.id)">
+                  {{ p.name }}
+                </label>
+                @if (players.includes(p.id)) {
+                  <select [attr.aria-label]="'Agent für ' + p.name" [(ngModel)]="locks[p.id]" (ngModelChange)="output.set(null)">
+                    <option [ngValue]="undefined">Automatisch</option>
+                    @for (a of agents; track a) { <option [value]="a">{{ a }}</option> }
+                  </select>
+                }
+              </div>
+            }
+            @if (roster.length < 5) { <small>Für die Berechnung fehlen noch Spieler.</small> }
+            <details>
+              <summary>Agenten ausschließen ({{ bans.length }})</summary>
+              <div class="hub-row">
+                @for (a of agents; track a) {
+                  <label class="hub-check"><input type="checkbox" [checked]="bans.includes(a)" (change)="toggle(bans,a)">{{ a }}</label>
+                }
+              </div>
+            </details>
+          </div>
+          <div class="hub-stack">
+            <h2>Strategie · {{ map }}</h2>
+            <div class="hub-row">
+              <button class="hub-quiet" (click)="applyPreset('')">Map-Standard</button>
+              @for (p of profile.presets; track p.name) {
+                <button [class.hub-quiet]="preset !== p.name" (click)="applyPreset(p.name)">{{ p.name }}</button>
+              }
+            </div>
+            <details open>
+              <summary>Rollen und Synergien</summary>
+              <div class="role-grid">
+                <strong>Rolle</strong><strong>Min.</strong><strong>Max.</strong>
+                @for (limit of settings.roles; track limit.role) {
+                  <span>{{ labels[limit.role] }}</span>
+                  <input type="number" min="0" max="5" [attr.aria-label]="labels[limit.role]+' Minimum'"
+                    [(ngModel)]="limit.min" (ngModelChange)="output.set(null)">
+                  <input type="number" min="0" max="5" [attr.aria-label]="labels[limit.role]+' Maximum'"
+                    [(ngModel)]="limit.max" (ngModelChange)="output.set(null)">
+                }
+              </div>
+              @if (invalidLimits) { <p class="hub-error">Die Rollengrenzen müssen zusammen fünf Plätze erlauben.</p> }
+              <strong>Bevorzugte Duos</strong>
+              <p class="hub-muted">Nur diese beiden Spieler erhalten den Bonus mit diesen beiden Agenten. Sie dürfen die Agenten tauschen. Insgesamt sind höchstens 10 Bonuspunkte möglich.</p>
+              @for (duo of settings.duos; track duo) {
+                <div class="hub-row">
+                  <strong>{{ api.name(duo.first_user) }} + {{ api.name(duo.second_user) }}</strong>
+                  <span>{{ duo.first }} + {{ duo.second }}</span>
+                  @if (!players.includes(duo.first_user) || !players.includes(duo.second_user)) {
+                    <small class="hub-muted">Duo nicht vollständig im Kader</small>
+                  }
+                  <label>Bonus<input type="number" min="1" max="10" [(ngModel)]="duo.bonus" (ngModelChange)="output.set(null)"></label>
+                  <button class="hub-quiet" (click)="settings.duos.splice($index,1); output.set(null)">Entfernen</button>
+                </div>
+              }
+              @if (invalidBonus) { <p class="hub-error">Bitte eine ganze Zahl von 1 bis 10 wählen.</p> }
+              <div class="hub-row">
+                <select aria-label="Erster Spieler" [(ngModel)]="firstUser">
+                  <option value="">Spieler 1</option>
+                  @for (p of me.teammates; track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+                </select>
+                <select aria-label="Zweiter Spieler" [(ngModel)]="secondUser">
+                  <option value="">Spieler 2</option>
+                  @for (p of me.teammates; track p.id) { <option [value]="p.id" [disabled]="p.id===firstUser">{{ p.name }}</option> }
+                </select>
+              </div>
+              <div class="hub-row">
+                <button class="hub-quiet" (click)="doubleDash()">Double Dash</button>
+                <select aria-label="Erster Agent" [(ngModel)]="first">
+                  <option value="">Agent 1</option>
+                  @for (a of agents; track a) { <option [value]="a">{{ a }}</option> }
+                </select>
+                <select aria-label="Zweiter Agent" [(ngModel)]="second">
+                  <option value="">Agent 2</option>
+                  @for (a of agents; track a) { <option [value]="a" [disabled]="a===first">{{ a }}</option> }
+                </select>
+                <button [disabled]="!first || !second || duplicateDuo || settings.duos.length>=30" (click)="addDuo()">Duo hinzufügen</button>
+              </div>
+            </details>
+            <label class="hub-check">
+              <input type="checkbox" [(ngModel)]="settings.auto_tune" (change)="output.set(null)">
+              Prioritäten aus früheren Aufstellungen auf {{ map }} lernen
+            </label>
+            <details>
+              <summary>Fähigkeiten und Gewichtung anpassen</summary>
+              <p class="hub-muted">Minimum und Spezialist sind Pflicht. Das Ziel begrenzt den Bonus. Spezialist gilt für einen einzelnen Agenten.</p>
+              <div class="scroll">
+                <table>
+                  <thead><tr><th>Fähigkeit</th><th>Minimum</th><th>Ziel</th><th>Spezialist</th><th>Priorität</th></tr></thead>
+                  <tbody>
+                    @for (r of settings.rules; track r.skill) {
+                      <tr><th>{{ labels[r.skill] }}</th>
+                      @for (key of ruleFields; track key) {
+                        <td><input type="number" [min]="key==='target'?1:0" [max]="key==='priority'?10:key==='specialist'?100:500"
+                          [attr.aria-label]="labels[r.skill]+' '+labels[key]" [(ngModel)]="r[key]" (ngModelChange)="output.set(null)"></td>
+                      }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="hub-row">
+                @for (key of factors; track key) {
+                  <label>{{ labels[key] }}<input type="number" [min]="key==='comfort'?1:0" max="100" [(ngModel)]="settings.weights[key]" (ngModelChange)="output.set(null)"></label>
+                }
+              </div>
+            </details>
+              <div class="hub-row">
+                <label>Name<input maxlength="60" [(ngModel)]="preset"></label>
+                <button [disabled]="!preset.trim() || invalidLimits || invalidBonus" (click)="storePreset()">Strategie speichern</button>
+                <button class="hub-danger" [disabled]="!preset.trim()" (click)="storePreset(true)">Löschen</button>
+              </div>
+            <p>Erste Wahl und gute Picks sind erlaubt. Zusätzlich zulassen</p>
+            <div class="hub-row">
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="average" (change)="output.set(null)">Situativ</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="unrated" (change)="output.set(null)">Unbewertet</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="bad" (change)="output.set(null)">Notfall</label>
+            </div>
+            <button [disabled]="players.length!==5 || invalidLimits || invalidBonus" (click)="generate()">Aufstellungen berechnen</button>
+          </div>
+        </div>
+        @if (output(); as data) {
+          @if (settings.auto_tune && data.tuning; as tuning) {
+            <div class="hub-stack">
+              <small>{{ data.estimator ? "Trainiertes Modell · " + data.estimator : "Kein freigegebenes Modell für diese Map" }}</small>
+              <strong>Teamdaten · {{ map }} · Siege {{ tuning.wins }} · Niederlagen {{ tuning.losses }}</strong>
+              <div class="hub-row">
+                @for (change of tuning.changes; track change.skill) {
+                  <span>{{ labels[change.skill] }} {{ change.percent > 0 ? '+' : '' }}{{ change.percent }} %</span>
+                } @empty {
+                  <small>{{ tuning.wins && tuning.losses ? 'Keine messbaren Unterschiede in der Abdeckung.' : 'Unveränderte Prioritäten. Es fehlen vollständige Aufstellungen mit Siegen oder Niederlagen.' }}</small>
+                }
+              </div>
+              <small>Verglichen wird die Zielabdeckung bei Siegen und Niederlagen. Die Prioritäten ändern sich um höchstens 40 %. Mindestwerte bleiben bestehen.</small>
+            </div>
+          }
+          @if (data.results.length) {
+            <label>Name zum Speichern<input maxlength="60" placeholder="z. B. Standard A" [(ngModel)]="title"></label>
+          }
+          @for (row of data.results; track $index) {
+            <article class="hub-stack">
+              <div class="hub-row"><h2>Vorschlag {{ $index + 1 }} · {{ row.score }}/100</h2>
+                <button class="hub-quiet" (click)="useLineup(row)">Picks anpassen</button>
+                <button [disabled]="!title.trim()" (click)="save(row)">Speichern</button>
+              </div>
+              <div class="picks">
+                @for (p of row.picks; track p.user_id) {
+                  <div>
+                    <ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" />
+                    <small>{{ labels[profile.agent_roles[p.agent]] }}</small>
+                    @if (locks[p.user_id] === p.agent) { <strong>Fixiert</strong> }
+                    <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Spiele</small>
+                  </div>
+                }
+              </div>
+              <div class="hub-row">
+                @for (key of factors; track key) { <strong>{{ labels[key] }} {{ row[key] }}</strong> }
+                @if (row.model_points != null) { <strong>Modell {{ row.model_points > 0 ? "+" : "" }}{{ row.model_points }} Punkte</strong> }
+              </div>
+              <details>
+                <summary>Duos auf {{ map }} · +{{ row.bonus }} Bonuspunkte</summary>
+                <p class="hub-muted">Jedes der zehn Paare startet mit vier neutralen Spielen. Ohne Daten liegt der Wert bei 50. Die Bilanz zählt nur verknüpfte Spieler mit genau diesen Agenten.</p>
+                @for (pair of row.evidence; track $index) {
+                  <div class="hub-row">
+                    <strong>{{ api.name(pair.first_user) }} · {{ pair.first }} + {{ api.name(pair.second_user) }} · {{ pair.second }}</strong>
+                    @if (pair.bonus) { <strong>+{{ pair.bonus }}</strong> }
+                    @if (pair.record; as r) {
+                      Spiele {{ r.games }} · Siege {{ r.wins }} · Niederlagen {{ r.losses }} · Remis {{ r.games-r.wins-r.losses }}
+                    }
+                  </div>
+                } @empty { <p>Keine gemeinsamen Spiele oder bevorzugten Duos.</p> }
+              </details>
+              <details>
+                <summary>Abdeckung pro Fähigkeit</summary>
+                @for (b of row.breakdown; track b.skill) {
+                  <div class="metric">{{ labels[b.skill] }} <progress [value]="b.total" [max]="b.target"></progress>{{ b.total }}/{{ b.target }}</div>
+                }
+              </details>
+            </article>
+          } @empty {
+            <p role="status">Keine passende Aufstellung.
+              @if (data.missing.length) { Keine erlaubten Picks für
+                @for (id of data.missing; track id) { <b>{{ api.name(id) }} </b> }
+              } @else { Prüfe Rollengrenzen, Mindestwerte, Spezialisten und doppelt benötigte Agenten. }
+            </p>
+          }
+        }
+      } @else if (me.coach) {
+        <label>Bewerten
+          <select [ngModel]="review" (ngModelChange)="selectReview($event)">
+            <option value="">Grundwerte für alle Maps</option>
+            @for (game of games; track game.id) {
+              @if (game.map===map) {
+                <option [value]="game.id">{{ game.played_at | date:'dd.MM.yy HH:mm' }} · {{ game.opponent }}</option>
+              }
+            }
+          </select>
+        </label>
+        <p>Die Matrix zeigt die Werte für {{ map }}. Der Grundwert zählt wie zwei Spiele. Jede Spielbewertung zählt einmal und ersetzt eine frühere Bewertung derselben Fähigkeit im selben Spiel.</p>
+        <div class="hub-row">
+          <label>{{ agent }} · {{ labels[skill] }}<input type="number" min="0" max="100" [(ngModel)]="value" placeholder="0–100"></label>
+          <button [disabled]="!agent || value===null || value<0 || value>100" (click)="edit()">{{ review ? 'Spiel bewerten' : 'Grundwert speichern' }}</button>
+          @if (cells.get(agent+':'+skill); as cell) { <small>Basis {{ cell.baseline }} · {{ cell.samples }} Bewertungen</small> }
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Agent</th>@for (r of settings.rules; track r.skill) { <th>{{ labels[r.skill] }}</th> }</tr></thead>
+            <tbody>
+              @for (a of pool; track a) {
+                <tr><th>{{ a }}</th>
+                  @for (r of settings.rules; track r.skill) {
+                    <td><button class="cell hub-quiet" [attr.aria-label]="a+' '+labels[r.skill]" [attr.aria-pressed]="agent===a && skill===r.skill"
+                      (click)="choose(a,r.skill)">{{ cells.get(a+':'+r.skill)?.value }}</button></td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+    </fieldset>
+  </section>
+}
+<ng-template #portrait let-p>
+  @if (art.get(p.agent); as image) { <img [src]="image" alt="" referrerpolicy="no-referrer"> }
+  <strong>{{ api.name(p.user_id) }}</strong>
+  <span>{{ p.agent }}</span>
+</ng-template>

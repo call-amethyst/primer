@@ -17,7 +17,9 @@ export class Rankings {
   ranks = signal<string[]>([]);
   map = signal('');
   selected = signal('');
-  values = signal<Record<string, string>>({});
+  global = signal<Record<string, string>>({});
+  overrides = signal<Record<string, string>>({});
+  values = computed(() => ({ ...this.global(), ...this.overrides() }));
   busy = signal(false);
   error = signal('');
   labels: Record<string, string> = {
@@ -50,7 +52,7 @@ export class Rankings {
       this.maps.set(maps.maps);
       this.agents.set(agents.agents);
       this.ranks.set(ranks.ranks);
-      await this.choose(maps.maps[0]);
+      await this.choose('Global');
     } catch (e) {
       this.error.set((e as Error).message);
     } finally { this.busy.set(false); }
@@ -60,9 +62,12 @@ export class Rankings {
     this.busy.set(true);
     this.error.set('');
     try {
-      const result = await this.api.call<{rankings: Ranking[]}>('/users/me/' + map + '/rankings');
+      const global = await this.api.call<Ranking[]>('/global-rankings');
+      const local = map === 'Global' ? [] :
+        (await this.api.call<{rankings: Ranking[]}>('/users/me/' + map + '/rankings')).rankings;
+      this.global.set(Object.fromEntries(global.map(r => [r.agent, r.rank])));
+      this.overrides.set(Object.fromEntries(local.map(r => [r.agent, r.rank])));
       this.map.set(map);
-      this.values.set(Object.fromEntries(result.rankings.map(r => [r.agent, r.rank])));
       this.selected.set('');
     } catch (e) {
       this.error.set((e as Error).message);
@@ -74,10 +79,14 @@ export class Rankings {
     this.busy.set(true);
     this.error.set('');
     try {
-      const path = '/users/me/' + this.map() + '/rankings/' + encodeURIComponent(agent);
+      const isGlobal = this.map() === 'Global';
+      const path = (isGlobal ? '/global-rankings/' : '/users/me/' + this.map() + '/rankings/') + encodeURIComponent(agent);
       if (rank) await this.api.command(path, 'PUT', { rank });
       else await this.api.command(path, 'DELETE');
-      this.values.update(old => ({ ...old, [agent]: rank }));
+      const target = isGlobal ? this.global : this.overrides;
+      const next = { ...target(), [agent]: rank };
+      if (!rank) delete next[agent];
+      target.set(next);
     } catch (e) {
       this.error.set((e as Error).message);
     } finally { this.busy.set(false); }
