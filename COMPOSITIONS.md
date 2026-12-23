@@ -17,6 +17,8 @@ API clients send first_user and second_user as distinct Primer UUIDs alongside f
 
 ## Automatic tuning
 
+The optional [offline trainer](trainer/README.md) learns a second, bounded lineup score from broader Premier and competitive history. It runs locally and leaves team history separate.
+
 With auto_tune enabled (the default), each generation compares complete five-agent lineups in our wins and losses on this map. It uses current map ratings and your capability targets to measure how much of each target each past lineup covered, capped at 100%. Draws, future games, archived matches and incomplete lineups are excluded. This comparison works even when individual accounts are unlinked.
 
 For each capability, the difference in mean coverage in percentage points is multiplied by n / (n + 4), where n is the smaller win or loss count. This gives a relative priority adjustment bounded to ±40%. For example, 80% versus 60% coverage with four wins and six losses increases that skill's priority by 10%. Without both wins and losses it stays unchanged. The solver reports sample counts and adjustments and leaves saved values, disabled priorities, role limits, locks, eligibility and minimums intact. Switching off auto_tune restores manual priorities. Linked player experience and pair records have separate weights.
