@@ -1,9 +1,238 @@
-import { Component } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { Api } from '../../api';
+import { Artwork, artKey } from '../../artwork';
+
+interface Rule { skill: string; minimum: number; target: number; specialist: number; priority: number }
+interface Strategy { rules: Rule[]; weights: Record<string, number> }
+interface Rating { agent: string; skill: string; baseline: number; value: number; samples: number }
+interface Profile { ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
+interface Slot { id: string; map: string | null; starts_at: string; opponent: string | null; kind: string }
+interface Game { id: string; map: string; opponent: string; played_at: string; rounds_for: number | null }
+interface Pick { user_id: string; agent: string }
+interface Saved { id: string; name: string; map: string; event_id: string | null; picks: Pick[] }
+interface Lineup {
+  picks: (Pick & {rank: string | null; games: number})[];
+  score: number; comfort: number; coverage: number; experience: number; familiarity: number;
+  breakdown: {skill: string; total: number; target: number}[];
+}
+interface Output { results: Lineup[]; missing: string[] }
 
 @Component({
-  imports: [],
   selector: 'app-team-comp',
-  styleUrl: './team-comp.scss',
+  imports: [FormsModule, DatePipe, NgTemplateOutlet],
   templateUrl: './team-comp.html',
+  styleUrl: './team-comp.scss',
 })
-export class TeamComp {}
+export class TeamComp {
+  readonly api = inject(Api);
+  readonly art = inject(Artwork);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly output = signal<Output | null>(null);
+  readonly labels: Record<string,string> = {
+    minimum:'Minimum',target:'Ziel',specialist:'Spezialist',priority:'Priorität',
+    info: 'Information', control: 'Map Control', stall: 'Verzögerung', damage: 'Schaden',
+    entry: 'Entry', flash: 'Flash', debuff: 'Debuff', buff: 'Buff', pull: 'Sog', smoke: 'Smokes',
+    flank: 'Flankenschutz', molly: 'Molly', reveal: 'Aufdeckung', heal: 'Heilung', stun: 'Betäubung',
+    suppression: 'Unterdrückung', comfort: 'Komfort', coverage: 'Taktik', experience: 'Erfahrung',
+    familiarity: 'Gemeinsame Picks',
+  };
+  readonly ranks: Record<string,string> = { MAIN:'Erste Wahl', GOOD:'Gut', AVERAGE:'Situativ', BAD:'Notfall' };
+  readonly factors = ['comfort','coverage','experience','familiarity'] as const;
+  readonly ruleFields = ['minimum','target','specialist','priority'] as const;
+  tab = 'Generator';
+  map = '';
+  maps: string[] = [];
+  agents: string[] = [];
+  roster: {id:string; name:string}[] = [];
+  players: string[] = [];
+  locks: Record<string,string> = {};
+  bans: string[] = [];
+  average = false;
+  unrated = false;
+  bad = false;
+  profile?: Profile;
+  settings?: Strategy;
+  preset = '';
+  title = '';
+  saved: Saved[] = [];
+  slots: Slot[] = [];
+  event = inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '';
+  games: Game[] = [];
+  review = '';
+  played: string[] = [];
+  agent = '';
+  skill = 'info';
+  value: number | null = null;
+  cells = new Map<string,Rating>();
+
+  constructor() {
+    this.art.load('agents');
+    this.art.load('maps');
+    void this.load();
+  }
+
+  async run(action: () => Promise<void>) {
+    if (this.busy()) return;
+    this.error.set('');
+    this.notice.set('');
+    this.busy.set(true);
+    try { await action(); }
+    catch (e) { this.error.set((e as Error).message); }
+    finally { this.busy.set(false); }
+  }
+
+  load() {
+    return this.run(async () => {
+      this.saved = await this.api.call<Saved[]>('/compositions');
+      if (!this.api.team()?.compose) { this.tab = 'Gespeichert'; return; }
+      this.maps = (await this.api.call<{maps:string[]}>('/maps')).maps;
+      this.agents = (await this.api.call<{agents:string[]}>('/agents')).agents;
+      this.slots = await this.api.list<Slot>('/schedule');
+      if (this.api.team()?.coach) {
+        this.games = (await this.api.list<Game>('/matches')).filter(g => g.rounds_for != null);
+      }
+      if (!this.slots.some(s => s.id === this.event)) this.event = '';
+      await this.useEvent(this.event);
+    });
+  }
+
+  get slot() { return this.slots.find(s => s.id === this.event); }
+  get pool() { return this.review ? this.played : this.agents; }
+
+  async useEvent(id: string) {
+    const slot = this.slots.find(s => s.id === id);
+    const roster = slot ? (await this.api.call<{user_id:string;name:string;status:string|null}[]>(
+      '/schedule/' + id + '/attendance')).filter(m => m.status === 'available').map(m => ({id:m.user_id,name:m.name}))
+      : this.api.team()?.teammates ?? [];
+    await this.useMap(slot?.map || this.map || this.maps[0]);
+    this.event = id;
+    this.roster = roster;
+    this.players = roster.length === 5 ? roster.map(m => m.id) : [];
+    this.locks = {};
+  }
+
+  changeEvent(id: string) { return this.run(() => this.useEvent(id)); }
+  changeMap(map: string) { return this.run(() => this.useMap(map)); }
+
+  private async useMap(map: string) {
+    const profile = await this.api.call<Profile>('/compositions/' + map + '/profile');
+    this.profile = profile;
+    this.map = map;
+    this.applyPreset('');
+    this.review = '';
+    this.buildMatrix();
+  }
+
+  buildMatrix() {
+    this.cells = new Map(this.profile?.ratings.map(r => [r.agent + ':' + r.skill, r]));
+    this.choose(this.pool[0] ?? '', this.skill);
+  }
+
+  applyPreset(name: string) {
+    this.preset = name;
+    this.settings = structuredClone(this.profile?.presets.find(p => p.name === name)?.strategy ?? this.profile?.defaults);
+    this.output.set(null);
+  }
+
+  storePreset(remove = false) {
+    const name = this.preset.trim();
+    if (!name || !this.settings) return;
+    const path = '/compositions/' + this.map + '/strategies';
+    return this.run(async () => {
+      if (remove) await this.api.command(path + '/' + encodeURIComponent(name), 'DELETE');
+      else await this.api.command(path, 'PUT', {name, strategy:this.settings});
+      await this.useMap(this.map);
+      if (!remove) this.applyPreset(name);
+      this.notice.set(remove ? 'Strategie gelöscht.' : 'Strategie gespeichert.');
+    });
+  }
+
+  toggle(list: string[], id: string) {
+    if (list.includes(id)) list.splice(list.indexOf(id),1);
+    else list.push(id);
+    if (list === this.players) delete this.locks[id];
+    this.output.set(null);
+  }
+
+  private request(lineup?: Lineup) {
+    return {
+      map:this.map, strategy:this.settings, event_id:this.event || null, bans:this.bans,
+      allow_average:this.average, allow_unrated:this.unrated, allow_bad:this.bad,
+      players:this.players.map(user_id => ({
+        user_id, lock:lineup?.picks.find(p => p.user_id === user_id)?.agent || this.locks[user_id] || null,
+      })),
+    };
+  }
+
+  generate() {
+    this.output.set(null);
+    const locked = this.players.map(id => this.locks[id]).filter(Boolean);
+    if (new Set([...locked,...this.bans]).size !== locked.length + this.bans.length) {
+      this.error.set('Jeder feste Agent muss frei sein und darf nur einmal vorkommen.');
+      return;
+    }
+    return this.run(async () => {
+      this.output.set(await this.api.call<Output>('/compositions/generate','POST',this.request()));
+    });
+  }
+
+  useLineup(row: Lineup) {
+    this.locks = Object.fromEntries(row.picks.map(p => [p.user_id,p.agent]));
+    this.output.set(null);
+    this.notice.set('Alle fünf Picks fixiert. Ändere einzelne Picks und berechne erneut.');
+    document.querySelector('#players')?.scrollIntoView({block:'center'});
+  }
+
+  save(row: Lineup) {
+    return this.run(async () => {
+      await this.api.call('/compositions','POST',{name:this.title.trim(),request:this.request(row)});
+      this.saved = await this.api.call<Saved[]>('/compositions');
+      this.notice.set('Aufstellung gespeichert.');
+      this.title = '';
+      this.tab = 'Gespeichert';
+    });
+  }
+
+  remove(comp: Saved) {
+    if (!confirm('Aufstellung löschen?')) return;
+    return this.run(async () => {
+      await this.api.command('/compositions/' + comp.id,'DELETE');
+      this.saved = this.saved.filter(c => c.id !== comp.id);
+    });
+  }
+
+  selectReview(id: string) {
+    return this.run(async () => {
+      if (id) {
+        const detail = await this.api.call<{scoreboard:{ours:boolean;agent:string}[]}>('/matches/'+id);
+        this.played = detail.scoreboard.filter(s => s.ours).map(s => artKey(s.agent)).filter(a => this.agents.includes(a));
+      }
+      this.review = id;
+      this.choose(this.pool[0] ?? '',this.skill);
+    });
+  }
+
+  choose(agent:string,skill:string) {
+    this.agent = agent;
+    this.skill = skill;
+    this.value = this.review ? null : this.cells.get(agent+':'+skill)?.baseline ?? null;
+  }
+
+  edit() {
+    return this.run(async () => {
+      await this.api.command('/compositions/capabilities','PUT',{
+        agent:this.agent,skill:this.skill,value:this.value,match_id:this.review || null,
+      });
+      this.output.set(null);
+      this.profile = await this.api.call<Profile>('/compositions/' + this.map + '/profile');
+      this.cells = new Map(this.profile.ratings.map(r => [r.agent + ':' + r.skill, r]));
+      this.choose(this.agent,this.skill);
+      this.notice.set('Bewertung gespeichert.');
+    });
+  }
+}

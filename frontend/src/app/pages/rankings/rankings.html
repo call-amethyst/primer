@@ -1,6 +1,7 @@
 <section class="hub-panel hub-stack">
   <h1>Meine Rankings</h1>
   <div class="maps" aria-label="Map wählen">
+    <button [disabled]="busy()" [attr.aria-pressed]="map() === 'Global'" (click)="choose('Global')">Global</button>
     @for (m of maps(); track m) {
       <button [disabled]="busy()" [attr.aria-pressed]="map() === m" (click)="choose(m)">
         @if (art.get(m); as image) {
@@ -19,12 +20,12 @@
           <button class="rank" [disabled]="busy()" [attr.data-rank]="rank"
             [attr.aria-pressed]="values()[agent] === rank" (click)="rate(rank)">{{ labels[rank] || rank }}</button>
         }
-        @if (values()[agent]) {
-          <button class="hub-danger" [disabled]="busy()" (click)="rate('')">Zurücksetzen</button>
+        @if (map() === 'Global' ? global()[agent] : overrides()[agent]) {
+          <button class="hub-danger" [disabled]="busy()" (click)="rate('')">{{ map() === 'Global' ? 'Zurücksetzen' : 'Map-Wertung löschen' }}</button>
         }
       </div>
     } @else {
-      <p class="hub-muted">Wen spielst du auf dieser Map am liebsten? Wähle einen Agenten aus.</p>
+      <p class="hub-muted">{{ map() === 'Global' ? 'Deine Grundauswahl für alle Maps.' : 'Map-Wertungen ersetzen die globale Auswahl.' }} Wähle einen Agenten aus.</p>
     }
     </div>
   }
@@ -38,6 +39,7 @@
             <img [src]="image" referrerpolicy="no-referrer" loading="lazy" alt="" (error)="$any($event.target).hidden = true">
           }
           <strong>{{ a }}</strong>
+          @if (map() !== 'Global' && !overrides()[a] && global()[a]) { <small>Global</small> }
           <small class="rank" [attr.data-rank]="values()[a]">{{ labels[values()[a]] || values()[a] || 'Unbewertet' }}</small>
         </button>
       }

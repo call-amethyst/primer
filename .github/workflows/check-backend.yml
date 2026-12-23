@@ -42,3 +42,20 @@ jobs:
           path: |
             backend/Cargo.lock
             backend/.sqlx/*.json
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-fund --no-audit
+      - run: npm run build
+      - run: npm test -- --watch=false
+        if: success() || failure()

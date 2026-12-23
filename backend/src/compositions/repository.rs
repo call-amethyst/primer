@@ -1,23 +1,36 @@
+use super::{
+    model::{Choice, Preset, Rating, Request, Skill, Strategy},
+    solver::Pairs,
+};
+use crate::{
+    error::Error,
+    valorant::{Agent, Map, Rank},
+};
 use sqlx::PgPool;
-use uuid::Uuid;
-use crate::{error::Error,valorant::{Agent,Map,Rank}};
-use super::{model::{Choice,Rating,Skill,Request,Preset,Strategy},solver::Pairs};
 
-pub async fn ratings(pool:&PgPool,map:Map)->Result<Vec<Rating>,Error>{
- // Two baseline observations keep single reviews from dominating.
- sqlx::query_as!(Rating,r#"SELECT b.agent,b.skill AS "skill: Skill", b.value AS baseline,
+pub async fn ratings(pool: &PgPool, map: Map) -> Result<Vec<Rating>, Error> {
+    // Two baseline observations keep single reviews from dominating.
+    sqlx::query_as!(
+        Rating,
+        r#"SELECT b.agent,b.skill AS "skill: Skill", b.value AS baseline,
   round((2*b.value + coalesce(sum(r.value),0))::numeric / (2+count(r.value)))::smallint AS "value!",
   count(r.value) AS "samples!"
   FROM ability_baselines b
   LEFT JOIN (SELECT v.* FROM ability_reviews v JOIN matches m ON m.id=v.match_id
              WHERE m.map=$1 AND NOT m.archived) r USING(agent,skill)
-  GROUP BY b.agent,b.skill ORDER BY b.agent,b.skill"#,map)
- .fetch_all(pool).await.map_err(Error::from)
+  GROUP BY b.agent,b.skill ORDER BY b.agent,b.skill"#,
+        map
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(Error::from)
 }
 
-pub async fn choices(pool:&PgPool,input:&Request)->Result<Vec<Choice>,Error>{
- let ids=input.players.iter().map(|p|p.user_id).collect::<Vec<_>>();
- let rows=sqlx::query_as!(Choice,r#"WITH history AS (
+pub async fn choices(pool: &PgPool, input: &Request) -> Result<Vec<Choice>, Error> {
+    let ids = input.players.iter().map(|p| p.user_id).collect::<Vec<_>>();
+    let rows = sqlx::query_as!(
+        Choice,
+        r#"WITH history AS (
    SELECT user_id, agent, count(*) AS games,
      sum((CASE WHEN map=$1 THEN 2 ELSE 1 END) *
          (CASE WHEN played_at>now()-interval '90 days' THEN 2 ELSE 1 END)) AS units
@@ -32,25 +45,55 @@ pub async fn choices(pool:&PgPool,input:&Request)->Result<Vec<Choice>,Error>{
    WHERE u.enabled AND u.id=ANY($2) AND ($3::uuid IS NULL OR EXISTS(
      SELECT 1 FROM upcoming_events e JOIN attendance t ON t.event_id=e.id
      WHERE e.id=$3 AND (e.map IS NULL OR e.map=$1) AND t.user_id=u.id AND t.status='available'))
-   ORDER BY u.id,a.agent"#,input.map,&ids,input.event_id)
- .fetch_all(pool).await?;
- if ids.iter().any(|id|!rows.iter().any(|c|c.user_id==*id)){return Err(Error::Conflict);}
- Ok(rows)
+   ORDER BY u.id,a.agent"#,
+        input.map,
+        &ids,
+        input.event_id
+    )
+    .fetch_all(pool)
+    .await?;
+    if ids.iter().any(|id| !rows.iter().any(|c| c.user_id == *id)) {
+        return Err(Error::Conflict);
+    }
+    Ok(rows)
 }
 
-pub async fn pairs(pool:&PgPool,map:Map)->Result<Pairs,Error>{
- let rows=sqlx::query!(r#"SELECT a.agent AS "first!: Agent",b.agent AS "second!: Agent",
+pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
+    let rows = sqlx::query!(
+        r#"SELECT a.agent AS "first!: Agent",b.agent AS "second!: Agent",
  count(distinct a.match_id) AS "games!"
  FROM team_agent_history a JOIN team_agent_history b ON a.match_id=b.match_id AND a.agent<b.agent
- WHERE a.map=$1 GROUP BY a.agent,b.agent"#,map)
- .fetch_all(pool).await?;
- Ok(rows.into_iter().map(|r|((r.first,r.second),u32::try_from(r.games).unwrap_or_default())).collect())
+ WHERE a.map=$1 GROUP BY a.agent,b.agent"#,
+        map
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                (r.first, r.second),
+                u32::try_from(r.games).unwrap_or_default(),
+            )
+        })
+        .collect())
 }
 
-pub async fn presets(pool:&PgPool,map:Map)->Result<Vec<Preset>,Error>{
- sqlx::query!("SELECT name, settings::text AS settings FROM comp_strategies WHERE map=$1 ORDER BY name",map)
- .fetch_all(pool).await?.into_iter().map(|row|{
- let strategy:Strategy=serde_json::from_str(&row.settings.ok_or(Error::Internal)?).map_err(|_|Error::Internal)?;
- Ok(Preset{name:row.name,strategy})
- }).collect()
+pub async fn presets(pool: &PgPool, map: Map) -> Result<Vec<Preset>, Error> {
+    sqlx::query!(
+        "SELECT name, settings::text AS settings FROM comp_strategies WHERE map=$1 ORDER BY name",
+        map
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|row| {
+        let strategy: Strategy = serde_json::from_str(&row.settings.ok_or(Error::Internal)?)
+            .map_err(|_| Error::Internal)?;
+        Ok(Preset {
+            name: row.name,
+            strategy,
+        })
+    })
+    .collect()
 }
