@@ -211,6 +211,7 @@ pub struct Coverage {
 }
 #[derive(Serialize, ToSchema)]
 pub struct ResultRow {
+    pub model_points: Option<i8>,
     pub picks: Vec<Choice>,
     pub score: u32,
     pub comfort: u32,
@@ -224,6 +225,7 @@ pub struct ResultRow {
 }
 #[derive(Serialize, ToSchema)]
 pub struct Suggestions {
+    pub estimator: Option<super::trained::Estimator>,
     pub tuning: super::tuning::Tuning,
     pub results: Vec<ResultRow>,
     pub missing: Vec<Uuid>,

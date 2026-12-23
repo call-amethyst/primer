@@ -183,6 +183,7 @@
         @if (output(); as data) {
           @if (settings.auto_tune && data.tuning; as tuning) {
             <div class="hub-stack">
+              <small>{{ data.estimator ? "Trainiertes Modell · " + data.estimator : "Kein freigegebenes Modell für diese Map" }}</small>
               <strong>Teamdaten · {{ map }} · Siege {{ tuning.wins }} · Niederlagen {{ tuning.losses }}</strong>
               <div class="hub-row">
                 @for (change of tuning.changes; track change.skill) {
@@ -215,6 +216,7 @@
               </div>
               <div class="hub-row">
                 @for (key of factors; track key) { <strong>{{ labels[key] }} {{ row[key] }}</strong> }
+                @if (row.model_points != null) { <strong>Modell {{ row.model_points > 0 ? "+" : "" }}{{ row.model_points }} Punkte</strong> }
               </div>
               <details>
                 <summary>Duos auf {{ map }} · +{{ row.bonus }} Bonuspunkte</summary>

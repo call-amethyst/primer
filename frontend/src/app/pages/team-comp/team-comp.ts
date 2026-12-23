@@ -19,11 +19,11 @@ interface Saved { id: string; name: string; map: string; event_id: string | null
 interface Lineup {
   picks: (Pick & {rank: string | null; games: number})[];
   score: number; comfort: number; coverage: number; experience: number; familiarity: number;
-  performance: number; bonus: number; evidence: Evidence[];
+  model_points: number | null; performance: number; bonus: number; evidence: Evidence[];
   breakdown: {skill: string; total: number; target: number}[];
 }
 interface Tuning { wins: number; losses: number; changes: {skill:string; percent:number}[] }
-interface Output { tuning: Tuning; results: Lineup[]; missing: string[] }
+interface Output { estimator: "logistic" | "mlp" | null; tuning: Tuning; results: Lineup[]; missing: string[] }
 
 @Component({
   selector: 'app-team-comp',

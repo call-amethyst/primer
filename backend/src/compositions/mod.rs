@@ -5,6 +5,7 @@ mod solver;
 mod tactics;
 #[cfg(test)]
 mod tests;
+mod trained;
 mod tuning;
 
 use crate::{
