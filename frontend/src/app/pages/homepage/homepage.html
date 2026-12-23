@@ -11,22 +11,31 @@
   </div>
 </section>
 <section class="dashboard" aria-label="Team-Bereiche">
-  <app-card title="Training">
+  <app-card title="Spielplan">
+    <div class="feature-card">
+      <div class="feature-card__icon feature-card__icon--aqua">
+        <ng-icon name="gameCalendar" size="64"></ng-icon>
+      </div>
+      <p>Sieh, wer Zeit hat, und sag für den nächsten Termin zu.</p>
+      <a class="feature-card__hint" routerLink="/schedule">Zum Spielplan →</a>
+    </div>
+  </app-card>
+  <app-card title="Matches">
     <div class="feature-card">
       <div class="feature-card__icon feature-card__icon--blue">
         <ng-icon name="gameArcheryTarget" size="64"></ng-icon>
       </div>
-      <p>Gemeinsam besser werden – Zeit für die nächste Runde.</p>
-      <span class="feature-card__hint">Bald verfügbar <span aria-hidden="true">→</span></span>
+      <p>Sieh dir eure Spiele an und besprich sie mit dem Team.</p>
+      <a class="feature-card__hint" routerLink="/matches">Matches öffnen →</a>
     </div>
   </app-card>
-  <app-card title="Kalender">
+  <app-card title="Rankings">
     <div class="feature-card">
       <div class="feature-card__icon feature-card__icon--green">
-        <ng-icon name="gameCalendar" size="64"></ng-icon>
+        <ng-icon name="gamePodium" size="64"></ng-icon>
       </div>
-      <p>Behalte Scrims, Trainings und Termine im Blick.</p>
-      <span class="feature-card__hint">Bald verfügbar <span aria-hidden="true">→</span></span>
+      <p>Wähle deine besten Agents für jede Map.</p>
+      <a class="feature-card__hint" routerLink="/rankings">Meine Rankings →</a>
     </div>
   </app-card>
   <app-card title="Teamcomp">

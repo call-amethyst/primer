@@ -4,6 +4,19 @@
       <img src="images/prime_sharks_logo.png" alt="" class="brand__logo" />
       <span class="brand__name">PRIMER</span>
     </a>
+    <nav aria-label="Team">
+      @if (api.team(); as me) {
+        <a routerLink="/schedule" routerLinkActive="active">Spielplan</a>
+        <a routerLink="/matches" routerLinkActive="active">Matches</a>
+        <a routerLink="/rankings" routerLinkActive="active">Rankings</a>
+        @if (me.admin) { <a routerLink="/team" routerLinkActive="active">Team</a> }
+      } @else {
+        <a routerLink="/login" routerLinkActive="active">Anmelden</a>
+      }
+    </nav>
+    @if (api.team()) {
+      <button class="hub-quiet logout" (click)="api.logout()">Abmelden</button>
+    }
     <button
       class="theme-toggle"
       type="button"
@@ -18,4 +31,11 @@
 </header>
 <main class="page-content">
   <router-outlet />
+  @if (api.team()?.diagnostics) {
+    <details class="hub-panel" style="margin-top:2rem">
+      <summary>API-Protokoll · {{ api.log().length }}</summary>
+      <code>{{ api.team()?.id }}</code>
+      @for (line of api.log(); track $index) { <div><code>{{ line }}</code></div> }
+    </details>
+  }
 </main>

@@ -1,0 +1,54 @@
+.maps, .agents { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); }
+.maps button {
+  position: relative; isolation: isolate; overflow: hidden; min-height: 4.5rem;
+  background: #12658f; border-radius: 1rem; padding: .5rem;
+}
+.maps img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; opacity: .73; }
+.maps span { text-shadow: 0 1px 5px #001c30, 0 0 12px #001c30; }
+.agents { grid-template-columns: repeat(auto-fill,minmax(8rem,1fr)); }
+.agents button { display: grid; justify-items: center; border-radius: 1rem; padding: .5rem; }
+.agents img { width: 5rem; aspect-ratio: 1; object-fit: contain; }
+button[aria-pressed=true] { outline: 3px solid #188bbd; outline-offset: 2px; }
+@media(max-width: 600px) {
+  .maps { display: flex; overflow-x: auto; padding: .4rem; }
+  .maps button { flex: 0 0 7rem; }
+}
+.priority {
+  position: sticky; top: .5rem; z-index: 1;
+  background: var(--field); padding: 1rem; border-radius: 1rem;
+  box-shadow: 0 3px 14px #12557816;
+}
+@media (max-width: 600px) {
+  .priority { padding: .6rem; gap: .4rem; }
+  .priority button { padding: .35rem .65rem; min-height: 2rem; font-size: .85rem; }
+}
+
+.rank {
+  --ink: var(--muted);
+  color: var(--ink);
+  font-weight: 750;
+}
+.rank[data-rank='MAIN'] { --ink: #08704e; }
+.rank[data-rank='GOOD'] { --ink: #125da6; }
+.rank[data-rank='AVERAGE'] { --ink: #905300; }
+.rank[data-rank='BAD'] { --ink: #b22b47; }
+.rank[data-rank='NOT_PLAYED'] { --ink: #7242a4; }
+
+:host-context([data-theme='dark']) {
+  .rank[data-rank='MAIN'] { --ink: #6de6b6; }
+  .rank[data-rank='GOOD'] { --ink: #89cdff; }
+  .rank[data-rank='AVERAGE'] { --ink: #ffd176; }
+  .rank[data-rank='BAD'] { --ink: #ff9aab; }
+  .rank[data-rank='NOT_PLAYED'] { --ink: #d7b6ff; }
+}
+
+.priority button.rank {
+  background: color-mix(in srgb, var(--ink) 5%, var(--field));
+  border-color: color-mix(in srgb, var(--ink) 30%, var(--field));
+  text-shadow: none;
+}
+.priority button.rank[aria-pressed=true] {
+  outline-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 13%, var(--field));
+}
+.agents small.rank { font-size: .85rem; }

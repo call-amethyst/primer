@@ -1,60 +1,67 @@
-import { booleanAttribute, Component, input, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Api, ApiError } from '../../../api';
 import { Card } from '../../../components/card/card';
-import { form, FormField, required, SchemaPath, validate } from '@angular/forms/signals';
-import passwordMatchValidator from '../../../validation/rules/password-match-validator';
-import { RouterLink } from '@angular/router';
 
 @Component({
-  imports: [Card, FormField, RouterLink],
+  imports: [Card, FormsModule],
   selector: 'app-login',
   styleUrl: './login.scss',
   templateUrl: './login.html',
-  host: {
-    class: 'login-page',
-  },
 })
 export class Login {
-  register = input<boolean>(undefined, { transform: booleanAttribute });
+  private api = inject(Api);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  register = signal(this.route.snapshot.queryParamMap.has('register'));
+  busy = signal(false);
+  error = signal('');
+  created = signal(false);
+  riot = '';
+  password = '';
+  confirmation = '';
+  invitation = '';
+  name = '';
 
-  loginModel = signal<LoginForm>({
-    username: '',
-    password: '',
-  });
-
-  loginForm = form(this.loginModel);
-
-  registerModel = signal<RegisterForm>({
-    username: '',
-    password: '',
-    confirmPassword: '',
-  });
-
-  registerForm = form(this.registerModel, (schemaPath) => {
-    required(schemaPath.username, { message: 'Username is required' });
-    required(schemaPath.password, { message: 'Password is required' });
-    required(schemaPath.confirmPassword, { message: 'Confirm Password is required' });
-    passwordMatchValidator(schemaPath.password, schemaPath.confirmPassword, {
-      message: 'Passwords do not match',
-    });
-    passwordMatchValidator(schemaPath.confirmPassword, schemaPath.password, {
-      message: 'Passwords do not match',
-    });
-  });
-
-  submitLogin() {}
-
-  submitRegister() {
-    
+  switchMode() {
+    this.register.update(value => !value);
+    this.error.set('');
+    this.password = this.confirmation = this.invitation = '';
+    this.created.set(false);
   }
-}
 
-interface LoginForm {
-  username: string;
-  password: string;
-}
-
-interface RegisterForm {
-  username: string;
-  password: string;
-  confirmPassword: string;
+  async submit() {
+    if (this.busy()) return;
+    this.error.set('');
+    if (this.register() && this.confirmation !== this.password) {
+      this.error.set('Die Passwörter stimmen nicht überein.');
+      return;
+    }
+    this.busy.set(true);
+    try {
+      if (this.register()) {
+        await this.api.register({
+          name: this.name.trim(), riot_name: this.riot.trim(),
+          invitation: this.invitation.trim(), password: this.password,
+        });
+        this.register.set(false);
+        this.created.set(true);
+        this.invitation = this.confirmation = '';
+      }
+      await this.api.login(this.riot.trim(), this.password);
+      this.password = '';
+      const next = this.route.snapshot.queryParamMap.get('next') ?? '';
+      const allowed = ['/team', '/rankings', '/matches', '/schedule'].includes(next) ||
+        /^\/schedule\?event=[a-f0-9-]{36}$/i.test(next);
+      await this.router.navigateByUrl(allowed ? next : '/matches');
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      this.error.set(status === 401 ? 'Riot-ID oder Passwort stimmt nicht.' :
+        status === 403 ? 'Die Einladung ist ungültig oder abgelaufen.' :
+        status === 409 ? 'Diese Riot-ID ist bereits vergeben.' : new ApiError(status).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
 }

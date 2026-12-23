@@ -1,0 +1,46 @@
+<section class="hub-panel hub-stack">
+  <h1>Meine Rankings</h1>
+  <div class="maps" aria-label="Map wählen">
+    @for (m of maps(); track m) {
+      <button [disabled]="busy()" [attr.aria-pressed]="map() === m" (click)="choose(m)">
+        @if (art.get(m); as image) {
+          <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
+        }
+        <span>{{ m }}</span>
+      </button>
+    }
+  </div>
+  @if (map()) {
+    <div class="priority hub-stack">
+    <h2>{{ map() }} · {{ selected() || 'Agent wählen' }}</h2>
+    @if (selected(); as agent) {
+      <div class="hub-row">
+        @for (rank of ranks(); track rank) {
+          <button class="rank" [disabled]="busy()" [attr.data-rank]="rank"
+            [attr.aria-pressed]="values()[agent] === rank" (click)="rate(rank)">{{ labels[rank] || rank }}</button>
+        }
+        @if (values()[agent]) {
+          <button class="hub-danger" [disabled]="busy()" (click)="rate('')">Zurücksetzen</button>
+        }
+      </div>
+    } @else {
+      <p class="hub-muted">Wen spielst du auf dieser Map am liebsten? Wähle einen Agenten aus.</p>
+    }
+    </div>
+  }
+  <p class="hub-error" role="alert">{{ error() }}</p>
+  @if (!map() && !busy()) { <button (click)="load()">Erneut versuchen</button> }
+  @if (map()) {
+    <div class="agents">
+      @for (a of ordered(); track a) {
+        <button class="hub-quiet" [disabled]="busy()" [attr.aria-pressed]="selected() === a" (click)="selected.set(a)">
+          @if (art.get(a); as image) {
+            <img [src]="image" referrerpolicy="no-referrer" loading="lazy" alt="" (error)="$any($event.target).hidden = true">
+          }
+          <strong>{{ a }}</strong>
+          <small class="rank" [attr.data-rank]="values()[a]">{{ labels[values()[a]] || values()[a] || 'Unbewertet' }}</small>
+        </button>
+      }
+    </div>
+  }
+</section>
