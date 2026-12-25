@@ -91,3 +91,4 @@ thead { color: var(--muted); font-size: .85rem; }
   .map-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   td, th { padding: .35rem .2rem; font-size: .82rem; }
 }
+.season select { text-overflow: ellipsis; font-size: .92rem; }

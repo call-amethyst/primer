@@ -1,8 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { afterNextRender, Component, ElementRef, Injector, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, Injector, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../api';
+import { Act, actKey, SeasonCalendar, seasonIndex } from './seasons';
 import { Artwork } from '../../artwork';
 
 interface Draft {
@@ -73,7 +74,28 @@ export class Matches {
     return rounds ? Math.round(total / rounds) : '–';
   }
 
-  games = signal<Game[]>([]);
+  private readonly calendar = inject(SeasonCalendar);
+  private acts: Act[] = [];
+  readonly actKey = actKey;
+  readonly period = signal('all');
+  readonly history = signal(seasonIndex<Game>([], [], Date.now()));
+  readonly games = computed(() => this.history().periods.get(this.period()) ?? []);
+  readonly total = computed(() => this.history().periods.get('all')?.length ?? 0);
+
+  async changePeriod(select: HTMLSelectElement) {
+    const key = select.value;
+    select.value = this.period();
+    const rows = this.history().periods.get(key);
+    if (!rows?.length || this.busy() || key === this.period()) return;
+    if (!rows.some(g => g.id === this.current()?.id)) {
+      if ((this.draft() || this.content.trim()) && !confirm('Entwurf verwerfen?')) return;
+      await this.run(() => this.select(rows[0].id));
+      if (this.error()) return;
+    }
+    this.period.set(key);
+    this.host.nativeElement.querySelector('.games')?.scrollTo?.(0, 0);
+  }
+
   maps = signal<string[]>([]);
   current = signal<Game | null>(null);
   comments = signal<Comment[]>([]);
@@ -109,16 +131,35 @@ export class Matches {
 
   private async reload(id?: string) {
     if (!this.maps().length) this.maps.set((await this.api.call<{maps: string[]}>('/maps')).maps);
-    const games = await this.api.list<Game>('/matches');
-    this.games.set(games);
-    const next = id || games[0]?.id;
+    const [games, acts] = await Promise.all([
+      this.api.list<Game>('/matches'), this.acts.length ? this.acts : this.calendar.load(),
+    ]);
+    this.acts = acts;
+    const history = seasonIndex(games, acts, Date.now());
+    const key = this.period();
+    const initial = !this.total() || !history.periods.has(key) ? history.initial : key;
+    this.history.set(history);
+    this.period.set(initial);
+    const next = id || this.games()[0]?.id;
     if (next) await this.select(next);
+    else {
+      this.current.set(null);
+      this.comments.set([]);
+      this.draft.set(null);
+      this.compose();
+    }
   }
 
   private async select(id: string) {
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new Error('Ungültige Match-ID.');
     const game = await this.api.call<Game>('/matches/' + id);
     const thread = await this.api.list<Comment>('/matches/' + id + '/comments');
+    // A deep link, a new match or a date edit can cross an Act boundary.
+    if (!game.archived && !this.games().some(row => row.id === game.id)) {
+      const time = Date.parse(game.played_at);
+      const act = this.acts.find(a => a.start <= time && time < a.end);
+      this.period.set(act ? actKey(act) : 'other');
+    }
     this.current.set(game);
     this.comments.set(thread);
     this.draft.set(null);

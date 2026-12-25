@@ -11,6 +11,24 @@
         <a routerLink="/schedule">Spielplan →</a>
         <button class="hub-quiet compact" [disabled]="busy()" (click)="refresh()">Aktualisieren</button>
       </div>
+      @if (total()) {
+        <label class="season">Saison
+          <select #season [disabled]="busy() || !!draft()" (change)="changePeriod(season)">
+            <option value="all" [selected]="period() === 'all'">Alle Saisons ({{ total() }})</option>
+            @for (group of history().groups; track group.season) {
+              <optgroup [label]="group.season">
+                <option [value]="group.season" [selected]="period() === group.season">{{ group.season }} · Alle Akte ({{ history().periods.get(group.season)?.length }})</option>
+                @for (act of group.items; track actKey(act)) {
+                  <option [value]="actKey(act)" [selected]="period() === actKey(act)">{{ act.season }} · Akt {{ act.name }} ({{ history().periods.get(actKey(act))?.length }}){{ act === history().current ? ' · Jetzt' : '' }}</option>
+                }
+              </optgroup>
+            }
+            @if (history().periods.get('other'); as other) {
+              <option value="other" [selected]="period() === 'other'">Ohne Saison ({{ other.length }})</option>
+            }
+          </select>
+        </label>
+      }
       <div class="games">
         @for (g of games(); track g.id) {
           <button class="game hub-quiet" [attr.aria-current]="!draft() && g.id === current()?.id ? 'true' : null"
