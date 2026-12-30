@@ -1,9 +1,21 @@
 @if (api.team(); as me) {
   <section class="hub-panel hub-stack">
     <h1>Teamcomp</h1>
+    @if (me.compose) {
+      <div class="tabs" role="group" aria-label="Teamcomp">
+        @for (name of ['Generator','Gespeichert']; track name) {
+
+            <button [disabled]="busy()" [class.hub-quiet]="tab!==name" [attr.aria-pressed]="tab===name"
+              (click)="tab=name; error.set(''); notice.set('')">{{ name }}</button>
+        }
+      </div>
+    }
     <p class="hub-error" role="alert">{{ error() }}</p>
     @if (busy()) { <small role="status">Bitte warten …</small> }
     @else if (notice()) { <small role="status">{{ notice() }}</small> }
+    @if (error() && !profile) { <button (click)="load()">Erneut versuchen</button> }
+    <fieldset class="hub-stack" [disabled]="busy()">
+    @if (tab === 'Gespeichert') {
       @for (c of saved; track c.id) {
         <article class="hub-stack">
           <div class="hub-row">
@@ -21,6 +33,86 @@
           </div>
         </article>
       } @empty { <p>Noch keine gespeicherten Aufstellungen.</p> }
+    } @else if (settings && profile) {
+      @if (tab !== 'Vorschläge') {
+      <div class="setup">
+        <label>Termin
+          <select [ngModel]="event" (ngModelChange)="changeEvent($event)">
+            <option value="">Freie Planung</option>
+            @for (s of slots; track s.id) {
+              <option [value]="s.id">{{ s.starts_at | date:'dd.MM. HH:mm' }} · {{ s.opponent || (s.premier ? s.kind : 'Gegner offen') }} · {{ s.map || 'Map offen' }}</option>
+            }
+          </select>
+        </label>
+        <label>Map
+          <select [disabled]="!!slot?.map" [ngModel]="map" (ngModelChange)="changeMap($event)">
+            @for (m of maps; track m) { <option [value]="m">{{ m }}</option> }
+          </select>
+        </label>
+        @if (art.get(map); as image) { <img [src]="image" alt="" referrerpolicy="no-referrer"> }
+      </div>
+      }
+      @if (tab === 'Generator') {
+        <div class="planner">
+          <div class="hub-stack" id="players">
+            <h2>Spieler · {{ players.length }}/5</h2>
+            @if (event) { <small>Die Rückmeldungen dienen zur Orientierung. Du kannst alle Spieler auswählen.</small> }
+            <small>Feste Picks überschreiben die persönliche Wertung, auch „Noch nie gespielt“. Sperren und Rollengrenzen gelten weiterhin.</small>
+            @for (p of roster; track p.id) {
+              <div class="player">
+                <label class="hub-check">
+                  <input type="checkbox" [checked]="players.includes(p.id)" [disabled]="players.length===5 && !players.includes(p.id)" (change)="toggle(players,p.id)">
+                  <span>{{ p.name }}
+                    @if (event) {
+                      <small [class.hub-error]="p.status === 'unavailable'">{{ p.status ? attendanceLabels[p.status] : 'Offen' }}</small>
+                    }
+                  </span>
+                </label>
+                @if (players.includes(p.id)) {
+                  <select [attr.aria-label]="'Agent für ' + p.name" [(ngModel)]="locks[p.id]">
+                    <option [ngValue]="undefined">Automatisch</option>
+                    @for (a of agents; track a) { <option [value]="a" [disabled]="blocked.includes(a)">{{ a }}{{ blocked.includes(a) ? " · gesperrt" : "" }}</option> }
+                  </select>
+                }
+              </div>
+            }
+            @if (roster.length < 5) { <small>Für die Berechnung fehlen noch Spieler.</small> }
+          </div>
+          <div class="hub-stack summary">
+            <h2>Spielplan für {{ map }}</h2>
+            <div class="hub-row">
+              <button class="hub-quiet" (click)="applyPreset('')">Map-Standard</button>
+              @for (p of profile.presets; track p.name) {
+                <button [class.hub-quiet]="preset !== p.name" (click)="applyPreset(p.name)">{{ p.name }}</button>
+              }
+            </div>
+            <div class="hub-row">
+              @for (r of focus; track r.skill) { <span class="tag">{{ labels[r.skill] }} · {{ r.priority }}</span> }
+              @empty { <small>Keine Schwerpunkte gewählt</small> }
+            </div>
+            <small>Prioritäten von 1 bis 10 · {{ settings.duos.length }} bevorzugte Duos</small>
+            @if (blocked.length) { <small>Gesperrt · {{ blocked.join(', ') }}</small> }
+            <details><summary>Weitere Agenten zulassen</summary>
+            <p>Erste Wahl und gute Picks sind erlaubt. Zusätzlich zulassen</p>
+            <div class="hub-row">
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="average">Situativ</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="unrated">Unbewertet</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="bad">Notfall</label>
+            </div>
+            </details>
+            <details>
+              <summary>Nur diesmal sperren ({{ bans.length }})</summary>
+              <div class="hub-row">
+                @for (a of agents; track a) {
+                  <label class="hub-check"><input type="checkbox" [checked]="bans.includes(a)" (change)="toggle(bans,a)">{{ a }}</label>
+                }
+              </div>
+            </details>
+          </div>
+        </div>
+      }
+    }
+    </fieldset>
   </section>
 }
 <ng-template #portrait let-p>

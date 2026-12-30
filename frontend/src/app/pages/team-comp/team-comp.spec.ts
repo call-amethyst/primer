@@ -32,6 +32,36 @@ describe('TeamComp', () => {
     return {fixture,page:fixture.componentInstance,api};
   }
 
+  it('shows all replies and lets a planner include anyone in an event lineup', async () => {
+    const {fixture,page,api} = setup();
+    await fixture.whenStable();
+    page.slots = [{id:'m',map:'BIND',starts_at:'2030-01-01T10:00:00Z',opponent:null,kind:'scrim',premier:false}];
+    await page.changeEvent('m');
+    fixture.detectChanges();
+    const roster: HTMLElement = fixture.nativeElement.querySelector('#players');
+    for (const label of ['Dabei','Noch unsicher','Kann nicht','Offen']) {
+      expect(roster.textContent).toContain(label);
+    }
+    const boxes = roster.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    expect(boxes).toHaveLength(6);
+    Array.from(boxes).slice(1).forEach(box => box.click());
+    expect(page.players).toEqual(['1','2','3','4','5']);
+  });
+
+  it('keeps map bans, preset exclusions and temporary bans separate', async () => {
+    const {fixture,page} = setup();
+    await fixture.whenStable();
+    page.locks = {'0':'JETT'};
+    page.toggle(page.settings!.excluded,'JETT');
+    expect(page.locks['0']).toBeUndefined();
+    page.toggle(page.bans,'SOVA');
+    expect(page.blocked).toEqual(['MIKS','JETT','SOVA']);
+    page.applyPreset('');
+    expect(page.blocked).toEqual(['MIKS','SOVA']);
+    await page.changeMap('HAVEN');
+    expect(page.blocked).toEqual(['MIKS']);
+  });
+
   it('keeps saved lineups visible without exposing coach tools', async () => {
     const {fixture,api} = setup(false);
     await fixture.whenStable();
