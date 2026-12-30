@@ -1,3 +1,5 @@
+mod draft;
+
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -43,28 +45,6 @@ struct MatchInput {
     opponent: Option<String>,
     played_at: DateTime<Utc>,
     participants: Vec<Uuid>,
-}
-
-fn valid_label(text: &str) -> bool {
-    !text.trim().is_empty() && text.chars().count() <= 100
-}
-
-impl MatchInput {
-    fn validate(&self) -> Result<(), Error> {
-        let custom = match (self.kind, self.custom_type.as_deref()) {
-            (Kind::Other, Some(label)) => valid_label(label),
-            (Kind::Other, None) | (_, Some(_)) => false,
-            (_, None) => true,
-        };
-        let mut seen = std::collections::HashSet::new();
-        if !custom
-            || self.opponent.as_deref().is_some_and(|s| !valid_label(s))
-            || self.participants.iter().any(|id| !seen.insert(id))
-        {
-            return Err(Error::BadRequest);
-        }
-        Ok(())
-    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -114,16 +94,24 @@ async fn save(
     input: MatchInput,
 ) -> Result<Uuid, Error> {
     require_manager(pool, actor).await?;
-    input.validate()?;
+    persist(pool, id, draft::Draft::try_from(&input)?).await
+}
+
+async fn persist(
+    pool: &PgPool,
+    id: Option<MatchId>,
+    input: draft::Draft<'_>,
+) -> Result<Uuid, Error> {
+    let (kind, custom_type) = input.kind();
     let mut tx = pool.begin().await?;
     let id: Uuid = if let Some(MatchId(id)) = id {
         sqlx::query_scalar!(
             "UPDATE matches SET map=$1,kind=$2,custom_type=$3,opponent=$4,played_at=$5
             WHERE id=$6 AND NOT archived AND premier_team_id IS NULL RETURNING id",
             input.map,
-            input.kind.as_ref(),
-            input.custom_type,
-            input.opponent,
+            kind.as_ref(),
+            custom_type,
+            input.opponent(),
             input.played_at,
             id,
         )
@@ -135,9 +123,9 @@ async fn save(
             "INSERT INTO matches(map,kind,custom_type,opponent,played_at)
             VALUES($1,$2,$3,$4,$5) RETURNING id",
             input.map,
-            input.kind.as_ref(),
-            input.custom_type,
-            input.opponent,
+            kind.as_ref(),
+            custom_type,
+            input.opponent(),
             input.played_at,
         )
         .fetch_one(&mut *tx)
@@ -149,7 +137,7 @@ async fn save(
     sqlx::query!(
         "INSERT INTO match_participants(match_id,user_id) SELECT $1,unnest($2::uuid[])",
         id,
-        &input.participants,
+        input.participants(),
     )
     .execute(&mut *tx)
     .await?;
@@ -274,7 +262,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Map, MatchInput};
+    use super::{Kind, Map, MatchInput, draft::Draft};
     use chrono::Utc;
     use uuid::Uuid;
 
@@ -288,19 +276,26 @@ mod tests {
             played_at: Utc::now(),
             participants: vec![],
         };
-        assert!(input.validate().is_err());
+        assert!(Draft::try_from(&input).is_err());
         input.custom_type = Some(" ".into());
-        assert!(input.validate().is_err());
+        assert!(Draft::try_from(&input).is_err());
         input.custom_type = Some("Friendly".into());
-        assert!(input.validate().is_ok());
+        assert!(Draft::try_from(&input).is_ok());
+        let draft = Draft::try_from(&input).expect("custom match");
+        assert!(matches!(draft.kind(), (Kind::Other, Some("Friendly"))));
+        assert_eq!(draft.opponent(), None);
+        input.opponent = Some("ä".repeat(100));
+        assert!(Draft::try_from(&input).is_ok());
+        input.opponent = Some("ä".repeat(101));
+        assert!(Draft::try_from(&input).is_err());
         input.opponent = Some(" ".into());
-        assert!(input.validate().is_err());
+        assert!(Draft::try_from(&input).is_err());
         input.opponent = Some("Team".into());
         input.kind = Kind::Normal;
-        assert!(input.validate().is_err());
+        assert!(Draft::try_from(&input).is_err());
         input.custom_type = None;
-        assert!(input.validate().is_ok());
+        assert!(Draft::try_from(&input).is_ok());
         input.participants = vec![Uuid::new_v4(); 2];
-        assert!(input.validate().is_err());
+        assert!(Draft::try_from(&input).is_err());
     }
 }
