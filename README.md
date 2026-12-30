@@ -1,109 +1,61 @@
 # Primer
 
-Primer is a full-stack web application built with **Angular + Tailwind CSS** on the frontend and **Rust + Axum** on the backend, backed by **PostgreSQL**. This repository is a monorepo: both apps live here, but can be developed and tested separately.
+Primer helps a VALORANT team schedule scrims, review Premier games and plan five-player lineups. The Angular app talks to a Rust API built with Axum and SQLx. PostgreSQL stores the team's data. Manual games and lineup planning work without a provider key.
 
-## Tech stack
+## Local setup
 
-| Layer | Technology |
-| --- | --- |
-| Frontend | Angular, TypeScript, Tailwind CSS |
-| Backend | Rust, Axum, Cargo Watch |
-| Database | PostgreSQL |
-| Development | Docker Compose |
-| Git hooks | Lefthook, Prettier, Rustfmt, Clippy |
+Use Docker Compose on a trusted development machine. The development stack publishes ports 4200, 3000 and 5432 and uses sample database credentials. Keep secrets in the ignored root `.env` file.
 
-## Prerequisites
-
-- Git
-- Docker Engine or Docker Desktop with Docker Compose
-- Node.js and npm (for running the repo's Lefthook tooling locally)
-- Rust toolchain (for local Rustfmt/Clippy hooks)
-
-## Getting started
-
-Clone the repository and enter its directory:
-
-```bash
+```sh
 git clone https://github.com/call-amethyst/primer.git
 cd primer
+docker compose up -d --build
+docker compose logs -f api
 ```
 
-Start the complete development stack:
+Wait for the API to apply migrations and start. On a fresh database, run the following command once and keep the invitation private.
 
-```bash
-docker compose up --build
+```sh
+docker compose exec -T db psql -v ON_ERROR_STOP=1 -U app -d app < backend/bootstrap.sql
 ```
 
-Open **http://localhost:4200** in your browser.
+### Team Hub
 
-| Service | URL / connection |
-| --- | --- |
-| Angular frontend | http://localhost:4200 |
-| Axum API | http://localhost:3000 |
-| PostgreSQL (from host) | localhost:5432 |
-| PostgreSQL (inside Docker) | db:5432 |
+These steps use the Team Hub frontend. If your checkout still has the starter UI, use the API documentation under [Development](#development).
 
-> This Compose configuration is **for local development**. Do not deploy it as-is to a public server: it includes development servers and sample database credentials. If the database schema requires migrations, run those separately according to the backend's migration tooling.
+1. Open [login](http://localhost:4200/login) and select **Einladung einlösen**. Use a separate Primer password. Existing users can sign in directly.
+2. As an admin, invite another player under **Team**. Use a separate browser window to redeem the invitation. Sign in again after changing roles to refresh permissions.
+3. Check that the player sees rankings and matches without the admin directory. Create a scrim with an unknown opponent, then try posting and editing a comment. Everyone on the team can read the discussion.
+4. Rate an agent under **Rankings**, switch maps and return. Clear a map override to check that the global rating applies again.
 
-### Try the frontend ↔ backend connection
+Sessions live in memory. Refreshing the page or logging out clears the local tokens. The client rotates tokens on a 401. It sends no Primer credentials to the artwork providers at valorant-api.com and media.valorant-api.com.
 
-The example frontend button sends a GET request to `GET /api/hello`, which returns `Hello from Axum!`.
+To enable the developer panel, set `PRIMER_DEV_USER_IDS` to comma-separated Primer account UUIDs in `.env`. Run `docker compose up -d api` and sign in again. The default list is empty. This grants no additional team permissions. The panel shows the last 40 authenticated calls in this tab with masked UUIDs and omits query strings, headers and bodies.
 
-```bash
-curl http://localhost:3000/api/hello
-curl http://localhost:4200/api/hello
-```
+See [Premier sync](PREMIER.md), [lineup planning](COMPOSITIONS.md) and [training](trainer/README.md).
 
-The second request goes through Angular's development proxy to the `api` container. Both should return the greeting when the stack is healthy.
+## Development
 
-## Development workflow
+Edit Angular under `frontend/src` and Rust under `backend/src`. Both development servers watch for changes. Angular proxies relative `/api` requests to `http://api:3000`. Use `localhost:5432` for PostgreSQL from the host and `db:5432` inside Compose. Stop the stack with `docker compose down` to keep the database volume.
 
-- **Frontend:** edit files in `frontend/src/`. The Angular development server automatically refreshes when files change.
-- **Backend:** edit files in `backend/src/`. Cargo Watch recompiles and restarts Axum when Rust files change.
-- **Stop the stack:** `docker compose down` (keeps database data).
-- **Follow logs:** `docker compose logs -f api` or `docker compose logs -f frontend`.
-- **Reset local database and all Compose volumes:** `docker compose down -v` (**deletes local data**).
+The API uses `/api/auth` for authentication and `/api/v1` for team resources. In debug builds, open [Swagger UI](http://localhost:3000/swagger-ui) or [OpenAPI JSON](http://localhost:3000/api-docs/openapi.json). After login, use a bearer token with `GET /api/v1/team` to check permissions and teammate IDs.
 
-### API proxy
+Install Node.js, npm and Rust with rustfmt and Clippy on the host. Install the hooks from the repository root and use Conventional Commits such as `feat(matches): filter games by season`.
 
-Inside Docker, Angular forwards `/api/...` requests to `http://api:3000`. From browser code, call relative URLs such as:
-
-```ts
-fetch('/api/hello');
-```
-
-This avoids hardcoding container hostnames or introducing unnecessary CORS configuration for local development.
-
-## Git hooks
-
-Install the repository tooling after cloning:
-
-```bash
+```sh
 npm ci
 npx lefthook install
+(cd frontend && npm ci && npm run build && npm test -- --watch=false)
 ```
 
-Lefthook runs the configured formatting checks before commits and build/lint checks before pushes. You can also run them manually:
+Set `DATABASE_URL` to a disposable PostgreSQL instance with permission to create test databases. SQLx uses cached query metadata for offline builds. Integration tests still need PostgreSQL.
 
-```bash
-npx prettier --write frontend
-cargo fmt --manifest-path backend/Cargo.toml
-npx lefthook run pre-commit
-```
-
-These local hooks require Node.js and, for Rust-specific checks, a Rust toolchain on your machine. Docker does not automatically install tools on your host.
-
-## Repository layout
-
-```text
-primer/
-├── backend/        # Axum API, Rust source and migrations
-├── frontend/       # Angular app, Tailwind and proxy configuration
-├── e2e/            # End-to-end tests (when configured)
-├── compose.yml     # Local development services
-├── lefthook.yml    # Git hooks
-├── LICENSE.md      # MIT License
-└── README.md
+```sh
+cd backend
+export SQLX_OFFLINE=true
+cargo fmt --all -- --check
+cargo test --workspace --locked
+cargo clippy --workspace --locked --all-targets
 ```
 
 ## Contributing
