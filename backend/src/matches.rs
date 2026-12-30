@@ -1,3 +1,5 @@
+mod draft;
+
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -43,28 +45,6 @@ struct MatchInput {
     opponent: Option<String>,
     played_at: DateTime<Utc>,
     participants: Vec<Uuid>,
-}
-
-fn valid_label(text: &str) -> bool {
-    !text.trim().is_empty() && text.chars().count() <= 100
-}
-
-impl MatchInput {
-    fn validate(&self) -> Result<(), Error> {
-        let custom = match (self.kind, self.custom_type.as_deref()) {
-            (Kind::Other, Some(label)) => valid_label(label),
-            (Kind::Other, None) | (_, Some(_)) => false,
-            (_, None) => true,
-        };
-        let mut seen = std::collections::HashSet::new();
-        if !custom
-            || self.opponent.as_deref().is_some_and(|s| !valid_label(s))
-            || self.participants.iter().any(|id| !seen.insert(id))
-        {
-            return Err(Error::BadRequest);
-        }
-        Ok(())
-    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -114,16 +94,20 @@ async fn save(
     input: MatchInput,
 ) -> Result<Uuid, Error> {
     require_manager(pool, actor).await?;
-    input.validate()?;
+    persist(pool, id, draft::Draft::try_from(input)?).await
+}
+
+async fn persist(pool: &PgPool, id: Option<MatchId>, input: draft::Draft) -> Result<Uuid, Error> {
+    let (kind, custom_type) = input.kind();
     let mut tx = pool.begin().await?;
     let id: Uuid = if let Some(MatchId(id)) = id {
         sqlx::query_scalar!(
             "UPDATE matches SET map=$1,kind=$2,custom_type=$3,opponent=$4,played_at=$5
             WHERE id=$6 AND NOT archived AND premier_team_id IS NULL RETURNING id",
             input.map,
-            input.kind.as_ref(),
-            input.custom_type,
-            input.opponent,
+            kind.as_ref(),
+            custom_type,
+            input.opponent(),
             input.played_at,
             id,
         )
@@ -135,9 +119,9 @@ async fn save(
             "INSERT INTO matches(map,kind,custom_type,opponent,played_at)
             VALUES($1,$2,$3,$4,$5) RETURNING id",
             input.map,
-            input.kind.as_ref(),
-            input.custom_type,
-            input.opponent,
+            kind.as_ref(),
+            custom_type,
+            input.opponent(),
             input.played_at,
         )
         .fetch_one(&mut *tx)
@@ -149,7 +133,7 @@ async fn save(
     sqlx::query!(
         "INSERT INTO match_participants(match_id,user_id) SELECT $1,unnest($2::uuid[])",
         id,
-        &input.participants,
+        input.participants(),
     )
     .execute(&mut *tx)
     .await?;
@@ -274,33 +258,65 @@ pub fn router() -> OpenApiRouter<AppState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Map, MatchInput};
+    use super::{Kind, Map, MatchInput, draft::Draft};
     use chrono::Utc;
     use uuid::Uuid;
 
-    #[test]
-    fn only_other_requires_a_label_and_participants_are_unique() {
-        let mut input = MatchInput {
+    fn scrim() -> MatchInput {
+        MatchInput {
             map: Map::Bind,
-            kind: Kind::Other,
+            kind: Kind::Scrim,
             custom_type: None,
             opponent: None,
             played_at: Utc::now(),
             participants: vec![],
+        }
+    }
+
+    #[test]
+    fn only_other_requires_a_label() {
+        let custom = |custom_type| MatchInput {
+            kind: Kind::Other,
+            custom_type,
+            ..scrim()
         };
-        assert!(input.validate().is_err());
-        input.custom_type = Some(" ".into());
-        assert!(input.validate().is_err());
-        input.custom_type = Some("Friendly".into());
-        assert!(input.validate().is_ok());
-        input.opponent = Some(" ".into());
-        assert!(input.validate().is_err());
-        input.opponent = Some("Team".into());
-        input.kind = Kind::Normal;
-        assert!(input.validate().is_err());
-        input.custom_type = None;
-        assert!(input.validate().is_ok());
-        input.participants = vec![Uuid::new_v4(); 2];
-        assert!(input.validate().is_err());
+        assert!(Draft::try_from(custom(None)).is_err());
+        assert!(Draft::try_from(custom(Some(" ".into()))).is_err());
+        let draft = Draft::try_from(custom(Some("Friendly".into()))).expect("custom match");
+        assert!(matches!(draft.kind(), (Kind::Other, Some("Friendly"))));
+        assert_eq!(draft.opponent(), None);
+
+        for kind in [Kind::Scrim, Kind::Normal, Kind::Playoff] {
+            let input = MatchInput {
+                kind,
+                ..custom(Some("Friendly".into()))
+            };
+            assert!(Draft::try_from(input).is_err());
+        }
+    }
+
+    #[test]
+    fn opponent_length_counts_characters() {
+        let against = |name| MatchInput {
+            opponent: Some(name),
+            ..scrim()
+        };
+        let name = "ä".repeat(100);
+        let draft = Draft::try_from(against(name.clone())).expect("valid opponent");
+        assert_eq!(draft.opponent(), Some(name.as_str()));
+        assert!(Draft::try_from(against("ä".repeat(101))).is_err());
+        assert!(Draft::try_from(against(" ".into())).is_err());
+    }
+
+    #[test]
+    fn participants_must_be_unique() {
+        let player = Uuid::new_v4();
+        let lineup = |participants| MatchInput {
+            participants,
+            ..scrim()
+        };
+        let draft = Draft::try_from(lineup(vec![player])).expect("one participant");
+        assert_eq!(draft.participants(), &[player]);
+        assert!(Draft::try_from(lineup(vec![player, player])).is_err());
     }
 }
