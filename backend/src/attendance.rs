@@ -69,7 +69,6 @@ async fn schedule(
     State(state): State<AppState>,
     Query(page): Query<Page>,
 ) -> Result<Json<Vec<Event>>, Error> {
-    page.validate()?;
     sqlx::query_as!(
         Event,
         r#"SELECT e.id AS "id!", e.starts_at AS "starts_at!", e.ends_at AS "ends_at?",
@@ -78,8 +77,8 @@ async fn schedule(
            FROM upcoming_events e LEFT JOIN attendance a ON a.event_id=e.id AND a.user_id=$1
            ORDER BY e.starts_at, e.id LIMIT $2 OFFSET $3"#,
         user.id,
-        page.limit,
-        page.offset,
+        page.limit(),
+        page.offset(),
     )
     .fetch_all(&state.pool)
     .await
@@ -226,10 +225,7 @@ mod tests {
         save(&pool, id, a, Some(Status::Available)).await?;
         save(&pool, id, b, Some(Status::Unavailable)).await?;
         save(&pool, id, a, Some(Status::Unknown)).await?;
-        let page = Query(Page {
-            limit: 10,
-            offset: 0,
-        });
+        let page = Query(Page::new(10, 0)?);
         let Json(events) = schedule(actor(a), State(state.clone()), page).await?;
         assert_eq!(events.len(), 1);
         assert_eq!(
