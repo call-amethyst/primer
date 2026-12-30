@@ -5,7 +5,9 @@
       <span class="brand__name">PRIMER</span>
     </a>
     <nav aria-label="Team">
-      @if (!api.team()) {
+      @if (api.team(); as me) {
+        @if (me.admin) { <a routerLink="/team" routerLinkActive="active">Team</a> }
+      } @else {
         <a routerLink="/login" routerLinkActive="active">Anmelden</a>
       }
     </nav>
