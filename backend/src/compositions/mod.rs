@@ -1,4 +1,5 @@
 mod model;
+mod plan;
 mod repository;
 mod saved;
 mod solver;
@@ -163,17 +164,16 @@ async fn generate(
 ) -> Result<Json<Suggestions>, Error> {
     static LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     authorize(&state.pool, user.id, Permission::Compose).await?;
-    if !input.valid() {
-        return Err(Error::BadRequest);
-    }
+    let plan = plan::Plan::try_from(input)?;
+    let map = plan.request().map;
     let permit = LIMIT.acquire().await.map_err(|_| Error::Internal)?;
-    let choices = repository::choices(&state.pool, &input).await?;
-    let ratings = repository::ratings(&state.pool, input.map).await?;
-    let pairs = repository::pairs(&state.pool, input.map).await?;
-    let games = repository::games(&state.pool, input.map).await?;
+    let choices = repository::choices(&state.pool, &plan).await?;
+    let ratings = repository::ratings(&state.pool, map).await?;
+    let pairs = repository::pairs(&state.pool, map).await?;
+    let games = repository::games(&state.pool, map).await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        Json(solver::generate(&input, &choices, &ratings, &pairs, &games))
+        Json(solver::generate(&plan, &choices, &ratings, &pairs, &games))
     })
     .await
     .map_err(|_| Error::Internal)

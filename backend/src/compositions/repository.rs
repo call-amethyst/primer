@@ -1,5 +1,6 @@
 use super::{
-    model::{Choice, Preset, Rating, Request, Skill, Strategy},
+    model::{Choice, Preset, Rating, Skill, Strategy},
+    plan::Plan,
     tactics::{Pairs, Record},
 };
 use crate::{
@@ -26,7 +27,8 @@ pub async fn ratings(pool: &PgPool, map: Map) -> Result<Vec<Rating>, Error> {
     .map_err(Error::from)
 }
 
-pub async fn choices(pool: &PgPool, input: &Request) -> Result<Vec<Choice>, Error> {
+pub async fn choices(pool: &PgPool, plan: &Plan) -> Result<Vec<Choice>, Error> {
+    let input = plan.request();
     let ids = input.players.iter().map(|p| p.user_id).collect::<Vec<_>>();
     let rows = sqlx::query_as!(
         Choice,

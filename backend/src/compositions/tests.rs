@@ -1,9 +1,31 @@
 use super::{
     model::{Choice, Player, Rating, Request, Skill, Strategy},
+    plan::Plan,
     repository, solver,
 };
 use crate::valorant::{Agent, Map, Rank};
 use uuid::Uuid;
+
+fn generate(
+    request: &Request,
+    choices: &[Choice],
+    ratings: &[Rating],
+    pairs: &solver::Pairs,
+    games: &[super::tuning::Game],
+) -> super::model::Suggestions {
+    let plan = Plan::try_from(request.clone()).expect("valid fixture");
+    solver::generate(&plan, choices, ratings, pairs, games)
+}
+
+#[test]
+fn plans_require_distinct_non_nil_players() {
+    let (mut request, _) = fixture();
+    let first = request.players.first().expect("player").user_id;
+    request.players.last_mut().expect("player").user_id = first;
+    assert!(Plan::try_from(request.clone()).is_err());
+    request.players.last_mut().expect("player").user_id = Uuid::nil();
+    assert!(Plan::try_from(request).is_err());
+}
 
 fn fixture() -> (Request, Vec<Choice>) {
     let choices = [
@@ -59,7 +81,7 @@ fn comfort_and_utility() {
         baseline: 100,
         samples: 0,
     }];
-    let run = |r: &Request| solver::generate(r, &choices, &ratings, &solver::Pairs::new(), &[]);
+    let run = |r: &Request| generate(r, &choices, &ratings, &solver::Pairs::new(), &[]);
     let results = run(&request).results;
     assert_eq!(results.len(), 2);
     assert!(
@@ -80,7 +102,7 @@ fn comfort_and_utility() {
     request.bans.push(Agent::Astra);
     assert!(run(&request).results.is_empty());
     request.players.pop();
-    assert!(!request.valid());
+    assert!(Plan::try_from(request).is_err());
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -96,11 +118,11 @@ async fn plan_before_replies(pool: sqlx::PgPool) -> Result<(), crate::error::Err
     .fetch_one(&pool)
     .await?;
     request.event_id = Some(id);
-    repository::choices(&pool, &request).await?;
+    repository::choices(&pool, &Plan::try_from(request.clone())?).await?;
 
     request.map = Map::Breeze;
     assert!(matches!(
-        repository::choices(&pool, &request).await,
+        repository::choices(&pool, &Plan::try_from(request.clone())?).await,
         Err(crate::error::Error::Conflict)
     ));
     Ok(())
@@ -121,17 +143,17 @@ async fn global_fallback(pool: sqlx::PgPool) -> Result<(), crate::error::Error> 
     }
     let ratings = repository::ratings(&pool, request.map).await?;
     let pairs = repository::pairs(&pool, request.map).await?;
-    let pool_choices = repository::choices(&pool, &request).await?;
+    let pool_choices = repository::choices(&pool, &Plan::try_from(request.clone())?).await?;
     assert_eq!(
-        solver::generate(&request, &pool_choices, &ratings, &pairs, &[])
+        generate(&request, &pool_choices, &ratings, &pairs, &[])
             .results
             .len(),
         1
     );
     sqlx::query!("INSERT INTO rankings(user_id,map,agent,rank) SELECT user_id,'BIND',agent,'NOTPLAYED' FROM global_rankings").execute(&pool).await?;
-    let pool_choices = repository::choices(&pool, &request).await?;
+    let pool_choices = repository::choices(&pool, &Plan::try_from(request.clone())?).await?;
     assert!(
-        solver::generate(&request, &pool_choices, &ratings, &pairs, &[])
+        generate(&request, &pool_choices, &ratings, &pairs, &[])
             .results
             .is_empty()
     );
@@ -144,11 +166,11 @@ fn locks_and_exclusions() {
     for player in &mut req.players {
         player.lock = Some(Agent::Sova);
     }
-    assert!(!req.valid());
+    assert!(Plan::try_from(req.clone()).is_err());
     for player in &mut req.players {
         player.lock = None;
     }
-    let run = |r: &Request, c: &[Choice]| solver::generate(r, c, &[], &solver::Pairs::new(), &[]);
+    let run = |r: &Request, c: &[Choice]| generate(r, c, &[], &solver::Pairs::new(), &[]);
     choices.first_mut().expect("player").rank = None;
     assert!(run(&req, &choices).results.is_empty());
     req.allow_unrated = true;
@@ -240,9 +262,8 @@ fn roles_and_duos() {
         bonus: 5,
     });
     let mut pairs = solver::Pairs::new();
-    let run = |r: &Request, history: &solver::Pairs| {
-        solver::generate(r, &choices, &[], history, &[]).results
-    };
+    let run =
+        |r: &Request, history: &solver::Pairs| generate(r, &choices, &[], history, &[]).results;
     let top =
         |r: &Request, history: &solver::Pairs| run(r, history).into_iter().next().expect("result");
     assert_eq!(run(&req, &pairs).len(), 3);
@@ -254,9 +275,9 @@ fn roles_and_duos() {
         second: Agent::Jett,
         bonus: 1,
     });
-    assert!(!req.valid());
+    assert!(Plan::try_from(req.clone()).is_err());
     req.strategy.duos.clear();
-    assert!(req.valid());
+    assert!(Plan::try_from(req.clone()).is_ok());
     pairs.insert(
         ((jett, Agent::Jett), (last.user_id, Agent::Waylay)),
         Record {
@@ -336,7 +357,7 @@ fn prefer_a_main_and_average_over_two_good_picks() {
     ]);
 
     for _ in 0..2 {
-        let result = solver::generate(&request, &choices, &[], &solver::Pairs::new(), &[]);
+        let result = generate(&request, &choices, &[], &solver::Pairs::new(), &[]);
         let best = result.results.first().expect("lineup");
         assert_eq!(best.comfort, 85);
         assert!(
@@ -372,7 +393,7 @@ fn keep_player_assignments_until_duo_scoring() {
         bonus: 5,
     });
     let run = |r: &Request| {
-        solver::generate(r, &choices, &[], &solver::Pairs::new(), &[])
+        generate(r, &choices, &[], &solver::Pairs::new(), &[])
             .results
             .into_iter()
             .next()
@@ -454,7 +475,7 @@ fn past_compositions_change_the_recommendation() {
             won,
         };
         let games = [game(winner, true), game(loser, false)];
-        solver::generate(&req, &choices, &ratings, &solver::Pairs::new(), &games)
+        generate(&req, &choices, &ratings, &solver::Pairs::new(), &games)
             .results
             .into_iter()
             .next()
@@ -471,7 +492,7 @@ fn past_compositions_change_the_recommendation() {
 #[test]
 fn explicit_lock_overrides_only_the_rating() {
     let (mut req, mut choices) = fixture();
-    let run = |r: &Request, c: &[Choice]| solver::generate(r, c, &[], &solver::Pairs::new(), &[]);
+    let run = |r: &Request, c: &[Choice]| generate(r, c, &[], &solver::Pairs::new(), &[]);
     for rank in [
         None,
         Some(Rank::Bad),
@@ -485,8 +506,7 @@ fn explicit_lock_overrides_only_the_rating() {
         assert_eq!(run(&req, &choices).results.len(), 1);
     }
     req.bans.push(Agent::Jett);
-    assert!(!req.valid());
-    assert!(run(&req, &choices).results.is_empty());
+    assert!(Plan::try_from(req).is_err());
 }
 
 #[test]
@@ -497,7 +517,7 @@ fn map_and_strategy_exclusions_override_locks() {
         .find(|c| c.agent == Agent::Omen)
         .expect("controller");
     controller.agent = Agent::Miks;
-    let run = |r: &Request| solver::generate(r, &choices, &[], &solver::Pairs::new(), &[]);
+    let run = |r: &Request| generate(r, &choices, &[], &solver::Pairs::new(), &[]);
     assert_eq!(run(&request).results.len(), 1);
     request.map = Map::Breeze;
     request.strategy = Strategy::defaults(request.map);
@@ -522,7 +542,7 @@ fn map_and_strategy_exclusions_override_locks() {
 fn wall_smokes_require_primary_smokes_even_with_locks() {
     use super::tactics::Role;
     let (mut req, mut choices) = fixture();
-    let run = |r: &Request, c: &[Choice]| solver::generate(r, c, &[], &solver::Pairs::new(), &[]);
+    let run = |r: &Request, c: &[Choice]| generate(r, c, &[], &solver::Pairs::new(), &[]);
     for wall in [Agent::Viper, Agent::Harbor] {
         choices.get_mut(2).expect("controller").agent = wall;
         choices.last_mut().expect("flex").agent = Agent::Reyna;
@@ -557,7 +577,7 @@ fn tactical_jobs_break_ties_without_counting_duplicate_information() {
     for agent in [Agent::Viper, Agent::Fade] {
         choices.push(Choice { agent, ..flex });
     }
-    let result = solver::generate(&request, &choices, &[], &solver::Pairs::new(), &[]);
+    let result = generate(&request, &choices, &[], &solver::Pairs::new(), &[]);
     let best = result.results.first().expect("result");
     assert!(best.picks.iter().any(|p| p.agent == Agent::Viper));
     assert_eq!(super::tactical::coverage(&best.picks), 3);
