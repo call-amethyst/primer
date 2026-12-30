@@ -245,7 +245,7 @@ fn roles_and_duos() {
     };
     let top =
         |r: &Request, history: &solver::Pairs| run(r, history).into_iter().next().expect("result");
-    assert_eq!(run(&req, &pairs).len(), 2);
+    assert_eq!(run(&req, &pairs).len(), 3);
     assert_eq!(top(&req, &pairs).bonus, 5);
     req.strategy.duos.push(Duo {
         first_user: last.user_id,
@@ -516,4 +516,49 @@ fn map_and_strategy_exclusions_override_locks() {
             .count(),
         2
     );
+}
+
+#[test]
+fn wall_smokes_require_primary_smokes_even_with_locks() {
+    use super::tactics::Role;
+    let (mut req, mut choices) = fixture();
+    let run = |r: &Request, c: &[Choice]| solver::generate(r, c, &[], &solver::Pairs::new(), &[]);
+    for wall in [Agent::Viper, Agent::Harbor] {
+        choices.get_mut(2).expect("controller").agent = wall;
+        choices.last_mut().expect("flex").agent = Agent::Reyna;
+        assert!(run(&req, &choices).results.is_empty());
+    }
+    req.players.get_mut(2).expect("controller").lock = Some(Agent::Harbor);
+    choices.last_mut().expect("flex").agent = Agent::Viper;
+    assert!(run(&req, &choices).results.is_empty());
+    for primary in [
+        Agent::Omen,
+        Agent::Astra,
+        Agent::Clove,
+        Agent::Miks,
+        Agent::Brimstone,
+    ] {
+        choices.last_mut().expect("flex").agent = primary;
+        assert_eq!(run(&req, &choices).results.len(), 1);
+    }
+    req.strategy
+        .roles
+        .iter_mut()
+        .find(|l| l.role == Role::Controller)
+        .expect("limit")
+        .max = 1;
+    assert!(run(&req, &choices).results.is_empty());
+}
+
+#[test]
+fn tactical_jobs_break_ties_without_counting_duplicate_information() {
+    let (request, mut choices) = fixture();
+    let flex = *choices.last().expect("flex");
+    for agent in [Agent::Viper, Agent::Fade] {
+        choices.push(Choice { agent, ..flex });
+    }
+    let result = solver::generate(&request, &choices, &[], &solver::Pairs::new(), &[]);
+    let best = result.results.first().expect("result");
+    assert!(best.picks.iter().any(|p| p.agent == Agent::Viper));
+    assert_eq!(super::tactical::coverage(&best.picks), 3);
 }

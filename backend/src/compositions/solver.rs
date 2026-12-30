@@ -224,16 +224,24 @@ fn evaluate(
     ))
 }
 
-// Prefer comfort and experience on equal scores. Resolve remaining ties per
+type OrderKey = (u32, u32, u32, u32, u64);
+
+// Prefer comfort, experience and tactical coverage on equal scores. Break ties per
 // map and lineup rather than consistently favoring low agent enum ordinals.
-fn ordering(map: crate::valorant::Map, score: u32, row: &ResultRow) -> (u32, u32, u32, u64) {
+fn ordering(map: crate::valorant::Map, score: u32, row: &ResultRow) -> OrderKey {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hash = DefaultHasher::new();
     map.hash(&mut hash);
     for pick in &row.picks {
         pick.agent.hash(&mut hash);
     }
-    (score, row.comfort, row.experience, hash.finish())
+    (
+        score,
+        row.comfort,
+        row.experience,
+        super::tactical::coverage(&row.picks),
+        hash.finish(),
+    )
 }
 
 pub fn generate(
@@ -258,7 +266,7 @@ pub fn generate(
             )
         })
         .collect();
-    let mut best = Vec::<((u32, u32, u32, u64), ResultRow)>::new();
+    let mut best = Vec::<(OrderKey, ResultRow)>::new();
     let missing = assignments(request, choices, pairs, |state| {
         let Some((score, row)) = evaluate(
             state,

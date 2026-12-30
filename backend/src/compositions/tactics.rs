@@ -86,6 +86,9 @@ pub fn valid(limits: &[Limit], duos: &[Duo]) -> bool {
 }
 
 pub fn fits(picks: &[Choice], limits: &[Limit]) -> bool {
+    if !super::tactical::smoke_pair_valid(picks) {
+        return false;
+    }
     limits.iter().all(|l| {
         let n = picks.iter().filter(|p| role(p.agent) == l.role).count();
         (usize::from(l.min)..=usize::from(l.max)).contains(&n)

@@ -130,7 +130,7 @@ impl Strategy {
                 .into_iter()
                 .map(|mut l| {
                     l.min = u8::from(matches!(l.role, Role::Controller | Role::Duelist));
-                    l.max = if l.role == Role::Controller { 1 } else { 2 };
+                    l.max = 2;
                     l
                 })
                 .collect(),

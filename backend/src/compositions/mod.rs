@@ -2,6 +2,7 @@ mod model;
 mod repository;
 mod saved;
 mod solver;
+mod tactical;
 mod tactics;
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,7 @@ async fn authorize(pool: &PgPool, user: Uuid, permission: Permission) -> Result<
 #[derive(Serialize, ToSchema)]
 struct Profile {
     unavailable: Vec<Agent>,
+    tactical_roles: std::collections::HashMap<Agent, tactical::TacticalRole>,
     agent_roles: std::collections::HashMap<Agent, tactics::Role>,
     ratings: Vec<Rating>,
     defaults: Strategy,
@@ -52,6 +54,7 @@ async fn profile(
     authorize(&state.pool, user.id, Permission::Compose).await?;
     Ok(Json(Profile {
         unavailable: model::map_exclusions(map).to_vec(),
+        tactical_roles: Agent::iter().map(|a| (a, tactical::classify(a))).collect(),
         agent_roles: Agent::iter().map(|a| (a, tactics::role(a))).collect(),
         ratings: repository::ratings(&state.pool, map).await?,
         defaults: Strategy::defaults(map),
