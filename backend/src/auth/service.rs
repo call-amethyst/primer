@@ -5,7 +5,9 @@ use uuid::Uuid;
 use crate::{
     auth::{
         extractor::Identity,
-        sessions::{Session, SessionRepository, Token, TokenPair},
+        sessions::{
+            AccessToken, InvitationCode, RefreshToken, Session, SessionRepository, TokenPair,
+        },
     },
     error::Error,
     user::UserRepository,
@@ -44,7 +46,7 @@ impl AuthService {
         {
             return Err(Error::BadRequest);
         }
-        let digest = Token::from_base_64(invitation)
+        let digest = InvitationCode::from_base_64(invitation)
             .ok_or(Error::Forbidden)?
             .hash();
         self.users.check_invitation(&digest).await?;
@@ -102,7 +104,7 @@ impl AuthService {
         user_id: Uuid,
         refresh: &str,
     ) -> Result<IssuedSession, Error> {
-        let refresh = Token::from_base_64(refresh).ok_or(Error::Unauthorized)?;
+        let refresh = RefreshToken::from_base_64(refresh).ok_or(Error::Unauthorized)?;
         let tokens = TokenPair::random();
         let session = self
             .sessions
@@ -115,7 +117,7 @@ impl AuthService {
         })
     }
 
-    pub(crate) async fn authenticate(&self, token: &Token) -> Result<Identity, Error> {
+    pub(crate) async fn authenticate(&self, token: &AccessToken) -> Result<Identity, Error> {
         self.sessions.user(token).await
     }
 }

@@ -185,6 +185,7 @@ pub struct Player {
     pub lock: Option<Agent>,
 }
 #[derive(Deserialize, ToSchema)]
+#[cfg_attr(test, derive(Clone))]
 pub struct Request {
     pub map: Map,
     pub players: Vec<Player>,
@@ -206,19 +207,6 @@ pub const fn map_exclusions(map: Map) -> &'static [Agent] {
     }
 }
 
-impl Request {
-    pub fn valid(&self) -> bool {
-        let mut people = HashSet::new();
-        let mut taken = HashSet::new();
-        self.players.len() == 5
-            && self.strategy.valid()
-            && self.bans.iter().all(|a| taken.insert(*a))
-            && self
-                .players
-                .iter()
-                .all(|p| people.insert(p.user_id) && p.lock.is_none_or(|a| taken.insert(a)))
-    }
-}
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy, Debug)]
 pub struct Pick {
     pub user_id: Uuid,

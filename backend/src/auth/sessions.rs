@@ -8,8 +8,8 @@ use crate::{auth::extractor::Identity, error::Error, user::User};
 
 #[non_exhaustive]
 pub struct TokenPair {
-    pub access: Token,
-    pub refresh: Token,
+    pub access: AccessToken,
+    pub refresh: RefreshToken,
 }
 
 impl TokenPair {
@@ -22,31 +22,52 @@ impl TokenPair {
     }
 }
 
-pub struct Token(pub [u8; 32]);
+// The wire representation is identical, but tokens are not interchangeable.
+pub struct Access;
+pub struct Refresh;
+pub struct Invitation;
 
-impl Token {
+pub type AccessToken = Token<Access>;
+pub type RefreshToken = Token<Refresh>;
+pub type InvitationCode = Token<Invitation>;
+
+pub struct Token<Purpose> {
+    bytes: [u8; 32],
+    purpose: std::marker::PhantomData<Purpose>,
+}
+
+impl<Purpose> Token<Purpose> {
+    const fn new(bytes: [u8; 32]) -> Self {
+        Self {
+            bytes,
+            purpose: std::marker::PhantomData,
+        }
+    }
+
     #[must_use]
     pub fn random() -> Self {
-        Self(rand::random())
+        Self::new(rand::random())
     }
 
     #[must_use]
     pub fn from_base_64(value: &str) -> Option<Self> {
-        base64::engine::general_purpose::URL_SAFE_NO_PAD
+        if value.len() != 43 {
+            return None;
+        }
+        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(value)
-            .ok()
-            .and_then(|value| value.try_into().ok())
-            .map(Token)
+            .ok()?;
+        Some(Self::new(bytes.try_into().ok()?))
     }
 
     #[must_use]
     pub fn hash(&self) -> [u8; 32] {
-        Sha256::digest(self.0).into()
+        Sha256::digest(self.bytes).into()
     }
 
     #[must_use]
     pub fn base_64(&self) -> String {
-        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(self.0)
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(self.bytes)
     }
 }
 
@@ -110,7 +131,7 @@ impl SessionRepository {
         Ok(session)
     }
 
-    pub async fn user(&self, token: &Token) -> Result<Identity, Error> {
+    pub async fn user(&self, token: &AccessToken) -> Result<Identity, Error> {
         query_as!(
             Identity,
             "SELECT users.id, users.name, users.riot_name
@@ -130,7 +151,7 @@ impl SessionRepository {
     pub async fn rotate(
         &self,
         user_id: &Uuid,
-        refresh: &Token,
+        refresh: &RefreshToken,
         tokens: &TokenPair,
         access_validity: Duration,
     ) -> Result<Session, Error> {
@@ -179,10 +200,21 @@ impl SessionRepository {
 
 #[cfg(test)]
 mod tests {
-    use super::{SessionRepository, TokenPair};
+    use super::{AccessToken, SessionRepository, TokenPair};
     use crate::error::Error;
     use sqlx::PgPool;
     use uuid::Uuid;
+
+    #[test]
+    fn token_round_trip_requires_canonical_encoding() {
+        let token = AccessToken::random();
+        let encoded = token.base_64();
+        let decoded = AccessToken::from_base_64(&encoded).expect("canonical token");
+        assert_eq!(decoded.hash(), token.hash());
+        for malformed in ["", &"A".repeat(42), &"!".repeat(43), &format!("{encoded}=")] {
+            assert!(AccessToken::from_base_64(malformed).is_none());
+        }
+    }
 
     #[sqlx::test(migrations = "./migrations")]
     async fn access_expiry_is_independent_of_session_expiry(pool: PgPool) -> Result<(), Error> {

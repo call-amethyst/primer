@@ -1,6 +1,7 @@
 use super::{
     authorize,
     model::{Pick, Request},
+    plan::{LockedPlan, Plan},
     repository, solver, valid_name,
 };
 use crate::{
@@ -75,13 +76,24 @@ async fn save(
     Json(input): Json<Save>,
 ) -> Result<Json<Uuid>, Error> {
     authorize(&state.pool, user.id, Permission::Compose).await?;
-    let req = input.request;
-    if !valid_name(&input.name) || !req.valid() || req.players.iter().any(|p| p.lock.is_none()) {
+    if !valid_name(&input.name) {
         return Err(Error::BadRequest);
     }
-    let choices = repository::choices(&state.pool, &req).await?;
+    let locked = Plan::try_from(input.request)?.into_locked()?;
+    persist(&state, user.id, input.name.trim(), &locked).await
+}
+
+async fn persist(
+    state: &AppState,
+    author: Uuid,
+    name: &str,
+    locked: &LockedPlan,
+) -> Result<Json<Uuid>, Error> {
+    let plan = locked.plan();
+    let req = plan.request();
+    let choices = repository::choices(&state.pool, plan).await?;
     let ratings = repository::ratings(&state.pool, req.map).await?;
-    let result = solver::generate(&req, &choices, &ratings, &solver::Pairs::new(), &[])
+    let result = solver::generate(plan, &choices, &ratings, &solver::Pairs::new(), &[])
         .results
         .into_iter()
         .next()
@@ -93,9 +105,9 @@ async fn save(
  (SELECT id FROM matches WHERE id=$4),(SELECT id FROM premier_windows WHERE id=$4)
  WHERE $4::uuid IS NULL OR EXISTS (SELECT 1 FROM upcoming_events WHERE id=$4 AND (map IS NULL OR map=$2))
  RETURNING id",
-        input.name.trim(),
+        name,
         req.map,
-        user.id,
+        author,
         req.event_id
     )
     .fetch_optional(&mut *tx)
