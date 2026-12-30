@@ -26,4 +26,11 @@
 </header>
 <main class="page-content">
   <router-outlet />
+  @if (api.team()?.diagnostics) {
+    <details class="hub-panel" style="margin-top:2rem">
+      <summary>API-Protokoll · {{ api.log().length }}</summary>
+      <code>{{ api.team()?.id }}</code>
+      @for (line of api.log(); track $index) { <div><code>{{ line }}</code></div> }
+    </details>
+  }
 </main>

@@ -39,6 +39,7 @@ export class Api {
   private generation = 0;
   private refreshing?: Promise<void>;
   readonly team = signal<Team | null>(null);
+  readonly log = signal<string[]>([]);
 
   name(id: string) {
     return this.team()?.teammates.find(m => m.id === id)?.name ?? id;
@@ -51,6 +52,10 @@ export class Api {
     const response = await fetch(url, {
       method, headers, body: JSON.stringify(body), cache: 'no-store',
     }).catch(() => { throw new ApiError(0); });
+    if (session && this.session === session && this.team()?.diagnostics) {
+      const path = url.split('?')[0].replace(/[a-f0-9-]{36}/gi, ':id');
+      this.log.update(rows => [method + ' ' + path + ' · ' + response.status, ...rows.slice(0, 39)]);
+    }
     if (!response.ok) throw new ApiError(response.status);
     return response;
   }
@@ -69,6 +74,7 @@ export class Api {
     const team = await this.json<Team>(await this.request('/api/v1/team', 'GET', undefined, session));
     this.generation++;
     this.session = session;
+    this.log.set([]);
     this.team.set(team);
   }
 
@@ -77,6 +83,7 @@ export class Api {
     this.session = undefined;
     this.refreshing = undefined;
     this.team.set(null);
+    this.log.set([]);
     void this.router.navigateByUrl('/login');
   }
 
