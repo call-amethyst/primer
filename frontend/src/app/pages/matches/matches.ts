@@ -72,9 +72,12 @@ export class Matches {
   }
 
   games = signal<Game[]>([]);
+  maps = signal<string[]>([]);
   current = signal<Game | null>(null);
+  draft = signal<Draft | null>(null);
   busy = signal(false);
   error = signal('');
+  editing = '';
   lookup = '';
 
   constructor() {
@@ -82,6 +85,9 @@ export class Matches {
     const params = inject(ActivatedRoute).snapshot.queryParamMap;
     void this.run(async () => {
       await this.reload(params.get('match') ?? undefined);
+      if (params.get('new') === 'scrim' && this.api.team()?.manage_matches) {
+        this.edit(undefined, new Date(Date.now() + 3600000));
+      }
     });
   }
 
@@ -97,6 +103,7 @@ export class Matches {
   }
 
   private async reload(id?: string) {
+    if (!this.maps().length) this.maps.set((await this.api.call<{maps: string[]}>('/maps')).maps);
     const games = await this.api.list<Game>('/matches');
     this.games.set(games);
     const next = id || games[0]?.id;
@@ -107,9 +114,11 @@ export class Matches {
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new Error('Ungültige Match-ID.');
     const game = await this.api.call<Game>('/matches/' + id);
     this.current.set(game);
+    this.draft.set(null);
   }
 
   open(id: string) {
+    if (this.draft() && !confirm('Entwurf verwerfen?')) return;
     return this.run(async () => {
       await this.select(id.trim());
       this.showDetails();
@@ -117,7 +126,50 @@ export class Matches {
   }
 
   refresh() {
+    if (this.draft() && !confirm('Entwurf verwerfen?')) return;
     return this.run(() => this.reload(this.current()?.id));
+  }
+
+  edit(game?: Game, defaultTime = new Date()) {
+    this.error.set('');
+    this.editing = game?.id ?? '';
+    const time = game ? new Date(game.played_at) : defaultTime;
+    this.draft.set({
+      opponent: game?.opponent ?? null, map: game?.map ?? this.maps()[0],
+      played_at: new Date(time.getTime() - time.getTimezoneOffset() * 60000).toISOString().slice(0, 19),
+      kind: game?.kind ?? 'scrim', custom_type: game?.custom_type ?? '',
+      participants: [...(game?.participants ?? [])],
+    });
+    this.showDetails();
+  }
+
+  toggle(draft: Draft, id: string) {
+    const ids = draft.participants;
+    if (ids.includes(id)) ids.splice(ids.indexOf(id), 1);
+    else ids.push(id);
+  }
+
+  save(draft: Draft) {
+    return this.run(async () => {
+      const input = {
+        ...draft, opponent: draft.opponent?.trim() || null, played_at: new Date(draft.played_at).toISOString(),
+        custom_type: draft.kind === 'other' ? draft.custom_type?.trim() : null,
+      };
+      let id = this.editing;
+      if (id) await this.api.command('/matches/' + id, 'PUT', input);
+      else id = await this.api.call<string>('/matches', 'POST', input);
+      this.draft.set(null);
+      await this.reload(id);
+      this.showDetails();
+    });
+  }
+
+  archive(game: Game) {
+    if (!confirm('Match archivieren? Es bleibt per ID lesbar.')) return;
+    return this.run(async () => {
+      await this.api.command('/matches/' + game.id, 'DELETE');
+      await this.reload(game.id);
+    });
   }
 
 }

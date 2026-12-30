@@ -3,13 +3,16 @@
     <section class="hub-panel hub-stack" aria-label="Matchauswahl">
       <div class="hub-row toolbar">
         <h1>Matches</h1>
+        @if (me.manage_matches) {
+          <button [disabled]="busy() || !!draft() || !maps().length" (click)="edit()">+ Neu</button>
+        }
       </div>
       <div class="hub-row toolbar">
         <button class="hub-quiet compact" [disabled]="busy()" (click)="refresh()">Aktualisieren</button>
       </div>
       <div class="games">
         @for (g of games(); track g.id) {
-          <button class="game hub-quiet" [attr.aria-current]="g.id === current()?.id ? 'true' : null"
+          <button class="game hub-quiet" [attr.aria-current]="!draft() && g.id === current()?.id ? 'true' : null"
             [disabled]="busy()" (click)="open(g.id)">
             @if (art.get(g.map); as image) {
               <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
@@ -34,6 +37,56 @@
       </details>
     </section>
     <section class="hub-panel hub-stack details" tabindex="-1" aria-label="Matchdetails">
+      @if (draft(); as d) {
+        <h2>{{ editing ? 'Match bearbeiten' : 'Neues Match' }}</h2>
+        <form ngNativeValidate (ngSubmit)="save(d)">
+          <fieldset class="hub-stack" [disabled]="busy()">
+            <div class="fields">
+              <label>Spieltyp<select name="kind" [(ngModel)]="d.kind">
+                @for (k of choices; track k) { <option [value]="k">{{ kinds[k] }}</option> }
+              </select></label>
+              <label>Ortszeit<input name="time" type="datetime-local" step="1" required [(ngModel)]="d.played_at"></label>
+            </div>
+            @if (d.kind === 'other') {
+              <label>Eigener Spieltyp<input name="custom" required maxlength="100" [(ngModel)]="d.custom_type"></label>
+            }
+            <div class="hub-row toolbar opponent">
+              @if (d.opponent === null) {
+                <strong>Gegner offen</strong>
+                <button class="hub-quiet" type="button" (click)="d.opponent = ''">Gegner eintragen</button>
+              } @else {
+                <label>Gegner · optional<input name="opponent" placeholder="Teamname" maxlength="100" [(ngModel)]="d.opponent"></label>
+                <button class="hub-quiet" type="button" (click)="d.opponent = null">Offen lassen</button>
+              }
+            </div>
+            <fieldset>
+              <legend>Map · {{ d.map }}</legend>
+              <div class="map-grid">
+                @for (m of maps(); track m) {
+                  <button type="button" class="map-choice hub-quiet" [attr.aria-pressed]="d.map === m" (click)="d.map = m">
+                    @if (art.get(m); as image) {
+                      <img [src]="image" referrerpolicy="no-referrer" alt="" (error)="$any($event.target).hidden = true">
+                    }
+                    <span>{{ d.map === m ? '✓ ' : '' }}{{ m }}</span>
+                  </button>
+                }
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Aufstellung · optional</legend>
+              <div class="hub-row">
+                @for (p of me.teammates; track p.id) {
+                  <label class="hub-check"><input type="checkbox" [checked]="d.participants.includes(p.id)" (change)="toggle(d, p.id)">{{ p.name }}</label>
+                } @empty { <small>Keine Spieler verfügbar</small> }
+              </div>
+            </fieldset>
+            <div class="hub-row actions">
+              <button type="submit">Speichern</button>
+              <button type="button" class="hub-quiet" (click)="draft.set(null); error.set('')">Abbrechen</button>
+            </div>
+          </fieldset>
+        </form>
+      } @else {
         @if (current(); as g) {
         <div class="banner">
           @if (art.get(g.map); as image) {
@@ -78,8 +131,17 @@
           @empty { Offen }
         </p>
         }
+        @if (me.manage_matches && !g.archived) {
+          <div class="hub-row actions">
+            @if (g.rounds_for == null) {
+              <button class="hub-quiet" [disabled]="busy()" (click)="edit(g)">Bearbeiten</button>
+            }
+            <button class="hub-danger" [disabled]="busy()" (click)="archive(g)">Archivieren</button>
+          </div>
+        }
       } @else if (!busy()) {
-        <p>{{ 'Hier erscheinen die Spiele deines Teams.' }}</p>
+        <p>{{ me.manage_matches ? 'Lege mit „+ Neu“ ein Match an.' : 'Hier erscheinen die Spiele deines Teams.' }}</p>
+      }
       }
       <p class="hub-error" role="alert">{{ error() }}</p>
     </section>
