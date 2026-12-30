@@ -1,7 +1,7 @@
 use super::{
     authorize,
     model::{Pick, Request},
-    plan::Plan,
+    plan::{LockedPlan, Plan},
     repository, solver, valid_name,
 };
 use crate::{
@@ -79,16 +79,21 @@ async fn save(
     if !valid_name(&input.name) {
         return Err(Error::BadRequest);
     }
-    let plan = Plan::try_from(input.request)?;
+    let locked = Plan::try_from(input.request)?.into_locked()?;
+    persist(&state, user.id, input.name.trim(), &locked).await
+}
+
+async fn persist(
+    state: &AppState,
+    author: Uuid,
+    name: &str,
+    locked: &LockedPlan,
+) -> Result<Json<Uuid>, Error> {
+    let plan = locked.plan();
     let req = plan.request();
-    if req.players.iter().any(|player| player.lock.is_none()) {
-        return Err(Error::BadRequest);
-    }
-    let author = user.id;
-    let name = input.name.trim();
-    let choices = repository::choices(&state.pool, &plan).await?;
+    let choices = repository::choices(&state.pool, plan).await?;
     let ratings = repository::ratings(&state.pool, req.map).await?;
-    let result = solver::generate(&plan, &choices, &ratings, &solver::Pairs::new(), &[])
+    let result = solver::generate(plan, &choices, &ratings, &solver::Pairs::new(), &[])
         .results
         .into_iter()
         .next()

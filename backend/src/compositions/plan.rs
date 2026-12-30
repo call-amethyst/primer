@@ -1,4 +1,5 @@
 //! HTTP requests become immutable plans before database reads or search.
+//! Only a plan with every choice fixed can enter the save path.
 use super::model::Request;
 use crate::error::Error;
 use std::collections::HashSet;
@@ -28,6 +29,22 @@ impl TryFrom<Request> for Plan {
 
 impl Plan {
     pub const fn request(&self) -> &Request {
+        &self.0
+    }
+
+    pub fn into_locked(self) -> Result<LockedPlan, Error> {
+        if self.0.players.iter().all(|player| player.lock.is_some()) {
+            Ok(LockedPlan(self))
+        } else {
+            Err(Error::BadRequest)
+        }
+    }
+}
+
+pub(super) struct LockedPlan(Plan);
+
+impl LockedPlan {
+    pub const fn plan(&self) -> &Plan {
         &self.0
     }
 }

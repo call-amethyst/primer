@@ -18,6 +18,18 @@ fn generate(
 }
 
 #[test]
+fn only_complete_plans_can_be_saved() {
+    let (mut request, choices) = fixture();
+    let plan = Plan::try_from(request.clone()).expect("valid search");
+    assert!(plan.into_locked().is_err());
+    for (player, choice) in request.players.iter_mut().zip(choices) {
+        player.lock = Some(choice.agent);
+    }
+    let plan = Plan::try_from(request.clone()).expect("all picks fixed");
+    assert!(plan.into_locked().is_ok());
+}
+
+#[test]
 fn plans_require_distinct_non_nil_players() {
     let (mut request, _) = fixture();
     let first = request.players.first().expect("player").user_id;
