@@ -2,6 +2,8 @@
 
 Primer helps a VALORANT team schedule scrims, review Premier games and plan five-player lineups. The Angular app talks to a Rust API built with Axum and SQLx. PostgreSQL stores the team's data. Manual games and lineup planning work without a provider key.
 
+[Local setup](#local-setup) · [Premier sync](#premier-sync) · [Schedule](#schedule-and-attendance) · [Lineups](#planning-a-five-player-lineup) · [Spreadsheet import](#private-spreadsheet-import) · [Training](#training-the-lineup-scorer) · [Development](#development)
+
 ## Local setup
 
 Use Docker Compose on a trusted development machine. The development stack publishes ports 4200, 3000 and 5432 and uses sample database credentials. Keep secrets in the ignored root `.env` file.
@@ -31,8 +33,6 @@ These steps use the Team Hub frontend. If your checkout still has the starter UI
 Sessions live in memory. Refreshing the page or logging out clears the local tokens. The client rotates tokens on a 401. It sends no Primer credentials to the artwork providers at valorant-api.com and media.valorant-api.com.
 
 To enable the developer panel, set `PRIMER_DEV_USER_IDS` to comma-separated Primer account UUIDs in `.env`. Run `docker compose up -d api` and sign in again. The default list is empty. This grants no additional team permissions. The panel shows the last 40 authenticated calls in this tab with masked UUIDs and omits query strings, headers and bodies.
-
-See [lineup planning](COMPOSITIONS.md) and [training](trainer/README.md).
 
 ## Premier sync
 
@@ -158,6 +158,160 @@ New links apply to future imports. Existing scoreboards are snapshots.
 - With a disposable PostgreSQL DATABASE_URL, run
   `cd backend && SQLX_OFFLINE=true cargo test --locked premier` for fixture
   and transactional tests. These tests do not call HenrikDev.
+
+## Planning a five-player lineup
+
+1. Each player opens **Rankings → Global** and rates their agents. A map rating takes precedence, including “Noch nie gespielt”. Clearing a map rating restores the global choice.
+2. Captains, coaches and admins open **Teamcomp** and choose a map and five players. Starting from **Spielplan** shows each teammate’s reply and uses the event map when known. All enabled teammates can be selected before or after they reply, including those who decline.
+3. Lock any required picks, ban unwanted agents and calculate. The default pool includes only MAIN and GOOD. Average, unrated and emergency picks each require opting in. Explicit locks override all personal ratings, including NOT_PLAYED. Automatic picks always exclude NOT_PLAYED. Bans, distinct agents and strategy constraints apply to both.
+4. Compare up to five distinct agent sets. To evaluate a specific lineup, lock all five picks. Name and save a result to share it with everyone on the team. A saved lineup is a snapshot. Recalculate after attendance or preference changes.
+
+### Roles and preferred pairs
+
+**Teamcomp → Rollen & Duos** sets hard limits, including for locked picks. New map defaults allow one or two controllers and one or two duelists. Initiators and sentinels each have a range of zero to two. The role is the agent's class, independent of individual smoke or entry ratings. Existing presets retain their limits. With a maximum of one controller, Viper and Harbor are excluded. Set the maximum to two to pair either with Omen, Clove, Brimstone, Astra or Miks. Two wall controllers alone cannot cover the primary smoke slot, even when locked. Map exclusions still apply.
+
+The profile exposes tactical_roles alongside agent_roles. The tactical groups follow the [viewer summary of the SC guide](https://www.youtube.com/watch?v=XQ45SQyh5Io&lc=UgyUMQ9hAUV4UD1Gv7h4AaABAg). Hush was unlisted and uses Flex. After equal score, comfort and experience, the solver prefers more distinct jobs across movement, information, support and wall smokes. Hybrids retain their individual ability ratings.
+
+Select two players, then choose **Double Dash** to fill Jett and Waylay or select two agents manually. Click **Duo hinzufügen** and save a named strategy for this map. The two players can swap those agents. Substituting either player removes the bonus. Use locks if a specific player must take a particular agent. Each rule adds 1–10 points with a combined cap of ten.
+
+API clients send first_user and second_user as distinct Primer UUIDs alongside first, second and bonus in each duo. Existing strategies keep their saved weights. Old agent-only bonuses are ignored when loading a strategy. Add them again with players. **Map-Standard** loads the new weights.
+
+### Automatic tuning
+
+The optional [offline trainer](#training-the-lineup-scorer) learns a second, bounded lineup score from broader Premier and competitive history. It runs locally and leaves team history separate.
+
+With auto_tune enabled (the default), each generation compares complete five-agent lineups in our wins and losses on this map. It uses current map ratings and your capability targets to measure how much of each target each past lineup covered, capped at 100%. Draws, future games, archived matches and incomplete lineups are excluded. This comparison works even when individual accounts are unlinked.
+
+For each capability, the difference in mean coverage in percentage points is multiplied by n / (n + 4), where n is the smaller win or loss count. This gives a relative priority adjustment bounded to ±40%. For example, 80% versus 60% coverage with four wins and six losses increases that skill's priority by 10%. Without both wins and losses it stays unchanged. The solver reports sample counts and adjustments and leaves saved values, disabled priorities, role limits, locks, eligibility and minimums intact. Switching off auto_tune restores manual priorities. Linked player experience and pair records have separate weights.
+
+These comparisons reflect correlations within this team's history. Opponent strength and patch changes can also affect outcomes.
+
+### How to tune a map
+
+**Map-Fokus** starts with two strengths per map. Smoke gets a small additional weight when it is outside those strengths. Other skills start at zero priority. Existing presets keep their priorities. Start from **Map-Standard** for the focused defaults. Use the strategy's excluded agent list to persist bans for the map. The profile also returns unavailable agents. Miks is always unavailable on Breeze, including manual locks.
+
+Coaches can set LineUp (Damage) and Deafen separately. Both start at zero. Info shortcuts set passive flank watch to 50 and forward recon to 100. Any integer from 0 to 100 can be entered.
+
+The defaults are starting estimates. Save named strategies for alternatives. Each of the 18 capabilities has a required minimum across the five picks, a target where extra coverage stops helping, a minimum for the strongest specialist and a relative priority from 0 to 10. A priority of zero skips scoring for that skill. Its minimum and specialist constraints still apply.
+
+For example, set smoke minimum to 100 and target to 150. Two agents rated 50 satisfy the minimum together. Add a specialist requirement of 80 to require one strong smoker. If there are no results, check the eligible pools, overlapping picks and minimums before widening player preferences.
+
+The Rust solver uses dynamic programming over agent sets and assignments that affect duo scoring. It only merges equivalent partial lineups. Complete sets are scored with these default relative weights.
+
+| Factor | Weight | Evidence |
+| --- | ---: | --- |
+| Comfort | 15 | Average player ranking score |
+| Coverage | 50 | Priority-weighted share of each capability target met |
+| Experience | 10 | Linked player picks, doubled on this map and doubled again within the last 90 days, with diminishing returns |
+| Familiarity | 5 | How often these exact linked players picked these respective agents on this map, capped at five games per pair |
+| Pair outcomes | 20 | Average of ten pair scores from our completed, unarchived matches on this map |
+
+Comfort uses a quadratic curve before averaging the five picks. MAIN scores 100, GOOD 56, AVERAGE 25, unrated 14, BAD 6 and NOT_PLAYED 0. With other factors equal, a main plus an average pick beats two good picks (125 vs 112), but a main plus a bad pick does not (106 vs 112). Eligibility, explicit locks and the strategy’s comfort weight still apply.
+
+Historical pair scores distinguish who played each agent, even when a manual bonus allows swaps. Both players need linked accounts on the scoreboard. Each pair starts at 50 with four neutral games. Its score is 100 × (wins + half the draws + 2) / (games + 4), rounded down. One win yields 60. A pair with no matches stays at 50. Expand **Duos** on a result for the actual records and bonuses. Shared results reflect the entire lineup and opposition, so they cannot establish that a duo caused a win.
+
+Scores compare options under the same settings. They do not predict win probability.
+
+### Coach reviews
+
+Coaches and admins can edit global baselines in **Teamcomp → Fähigkeiten**. The initial matrix uses the team's spreadsheet plus estimates for the additional skills. All ratings use a 0–100 scale.
+
+Choose a past imported match to rate one of our actual picks on that map. The scoreboard establishes who played which agent. It does not record flash effectiveness, stall time or similar utility outcomes. Use the match review to supply that evidence.
+
+Each agent and skill has one shared observation per match. Editing it replaces the previous observation. The map value is the rounded average of two copies of the global baseline and all applicable reviews. With a baseline of 100 and three reviews of 60, the map value is 76. Without reviews, it stays at 100. Archived matches are excluded.
+
+## Private spreadsheet import
+
+The optional script targets the Spieltage workbook's Datenquelle layout. Install openpyxl in a local Python environment. First validate without writing to the database.
+
+```sh
+python3 scripts/import-rankings.py /private/Spieltage.xlsx
+```
+
+Create a local JSON object mapping every populated player column heading to its verified Primer user UUID. Keep both files outside the repository. Check the target database and mappings before importing.
+
+```sh
+python3 scripts/import-rankings.py /private/Spieltage.xlsx --mapping /private/users.json \
+  | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U app -d app
+```
+
+The transaction fills missing global rankings only. It preserves existing global and map ratings.
+
+### REST endpoints
+
+Use the authenticated /api/v1 prefix.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | /global-rankings | Own global ratings |
+| PUT, DELETE | /global-rankings/{agent} | Set or clear one rating |
+| GET | /compositions/{map}/profile | Agent roles, defaults, named strategies and effective capability values with sample counts |
+| PUT | /compositions/{map}/strategies | Save a named strategy |
+| DELETE | /compositions/{map}/strategies/{name} | Remove a strategy |
+| PUT | /compositions/capabilities | Set agent, skill and value. Include match_id for a review |
+| POST | /compositions/generate | Supply map, five players with user_id and optional lock, and the profile defaults or a custom strategy |
+| GET, POST | /compositions | List saved lineups or provide a name and a generation request with all picks locked for revalidation |
+| DELETE | /compositions/{id} | Remove a saved lineup |
+
+## Training the lineup scorer
+
+This tool runs locally. It reads completed Premier and competitive reports from HenrikDev into a separate SQLite cache. Imported training games never become Primer matches. The API can score lineups without Python or a provider key.
+
+### Collect
+
+From the repository root, use Python 3.11 or newer.
+
+```sh
+python3 -m venv .training/venv
+. .training/venv/bin/activate
+python -m pip install -r trainer/requirements.txt
+```
+
+The collector reads the existing root .env file. Exported variables take precedence. Configure HENRIK_API_KEY and PRIMER_PREMIER_REGION (eu for France). By default it reads PRIMER_PREMIER_TEAM_ID. To broaden coverage, add any of the following sources that you have permission to use under the [provider terms](https://github.com/Henrik-3/unofficial-valorant-api).
+
+- PRIMER_TRAIN_TEAMS is a comma-separated list of Premier team UUIDs. It replaces the default team for this collector only.
+- PRIMER_TRAIN_PUUIDS is a comma-separated list of consenting players' Riot PUUIDs. These are different from Primer user UUIDs. The collector requests up to 25 pages of 20 stored competitive matches per player by default. Overlapping matches cost one detail request.
+- Optionally pass --ids /private/matches.txt with one authorized Riot match UUID per line. This also works without configuring any discovery source.
+
+```sh
+python trainer/collect.py --pages 25 --requests 1000
+```
+
+The request budget includes discovery, detail downloads and retries. The default 6.8 seconds between starts allows up to nine requests per minute alongside one Primer worker, which is paced at one request per three seconds. If the trainer has the key to itself, wait one minute after other clients stop and use --exclusive for up to 29 per minute. Allow a minute before resuming the worker. Other services using the key are outside this limiter.
+
+Discovery queues match IDs before downloading reports. An interrupted discovery pass can be rerun. Use a request budget larger than the discovery pass. After reaching the request cap, drain remaining IDs without repeating discovery.
+
+```sh
+python trainer/collect.py --resume --requests 1000
+```
+
+Timing and completed IDs persist across runs. HTTP 429 honors Retry-After or waits 61 seconds. Transient errors get up to five attempts. A failed request stays pending. HTTP 404, unsupported games and draws are marked excluded. Inconsistent reports are marked invalid. Review the counts before training. Provider history may be incomplete. A single Premier team may supply too few games. Do not expect a particular sample count.
+
+The hidden .training directory contains the SQLite cache and report. It stores match UUID, time, map, queue, both compositions and winner. Player names, PUUIDs, raw reports and keys are omitted. Keep the cache private. Delete .training/games.sqlite with the collector stopped to reset the dataset.
+
+### Fit and activate
+
+```sh
+python trainer/fit.py --queue both --publish
+docker compose up -d --build api
+```
+
+If the API already runs with the updated Compose configuration, use `docker compose restart api` after publishing. For native Rust set PRIMER_COMPOSITION_MODEL to the absolute path to backend/.training/model.json. Each process loads the export once, on first use. Move the file away and restart to roll back. The two hidden directories are ignored by Git.
+
+Omit --publish for evaluation only. The report in .training/report.json gives split sizes, candidate losses, the selected model and accepted maps. Try --queue premier when there is enough Premier history. The default pools both queues. Competitive results may transfer poorly to coordinated Premier games. Use --queue competitive for that queue alone. Keep a consistent policy across runs to avoid selecting on the test set.
+
+**Teamcomp** shows the estimator when a supported map has a model and automatic tuning is enabled. Each supported lineup shows its signed adjustment. A missing, unsupported or invalid export leaves the ordinary solver in place. A failed training run leaves the previous export untouched. A successful publish replaces the entire previous export with just the passing maps.
+
+### What the trainer learns
+
+- A game is one observation with two five-agent sides. The target is which side won. Inputs are agent presence, map and agent-by-map interactions. Both sides use the same scoring function. Their score difference predicts the outcome. Swapping sides reverses that difference.
+- The collector checks IDs, queue, timestamps, distinct players, complete lineups and round scores. It drops games where neither side won 13 rounds. Training skips maps and agents outside Primer's supported set.
+- With at least 200 supported matches, chronological splits reserve approximately 70% for fitting, 15% for early stopping and model selection, and the newest 15% for testing. Equal timestamps stay together.
+- The trainer fits regularized logistic regression and a neural network with 32 and 16 hidden units. It selects the lower validation log loss. The selected model must beat neutral predictions. Each map requires at least 60 training games and 20 supported test games. Each agent needs at least five training appearances there. The rounded model must improve map test log loss on 50/50 by at least 0.002. These thresholds do not establish statistical significance.
+- Each lineup's strength is centered on historical training sides for its map, multiplied by six, rounded and clipped to ±5 points. The export precomputes this table so the solver never runs a neural network in the search loop. Unsupported lineups receive no adjustment. Team reviews, explicit locks, player-specific duos and historical team tuning still run separately. Ability minimums and role limits remain hard constraints.
+- Composition alone cannot separate player skill, patch effects and opponent strength. The adjustment is a ranking signal. It is not a forecast of the team's win probability or evidence that a specific pick caused a win.
+
+Run the offline test suite with `python -m unittest discover -s trainer -v`.
 
 ## Development
 
