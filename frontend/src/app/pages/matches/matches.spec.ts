@@ -1,22 +1,26 @@
-import { fallbackActs, parseActs, seasonIndex } from './seasons';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Api } from '../../api';
 import { Artwork } from '../../artwork';
+import { fallbackActs, parseActs, SeasonCalendar, seasonIndex } from './seasons';
 import { Matches } from './matches';
 
 describe('Manual matches', () => {
   const id = '11111111-1111-4111-8111-111111111111';
 
-  async function setup() {
+  async function setup(withHistory = false, match?: string) {
     const game = { id, kind: 'scrim', played_at: '2030-01-01T10:00:00Z', participants: [], map: 'BIND', opponent: 'Visitors' };
+    const games = withHistory ? [
+      { ...game, played_at: '2025-11-11T00:00:00Z' },
+      { ...game, id: '22222222-2222-4222-8222-222222222222', played_at: '2025-02-01T00:00:00Z' },
+    ] : [game];
     const api = {
       team: () => ({ manage_matches: true, teammates: [] }),
-      list: vi.fn(async (path: string) => path === '/matches' ? [game] : []),
+      list: vi.fn(async (path: string) => path === '/matches' ? games : []),
       call: vi.fn(async (path: string) => {
         if (path === '/maps') return { maps: ['BIND'] };
-        return path === '/matches' ? id : game;
+        return path === '/matches' ? id : games.find(g => path.endsWith(g.id));
       }),
       command: vi.fn(),
     };
@@ -24,9 +28,10 @@ describe('Manual matches', () => {
       imports: [Matches],
       providers: [
         provideRouter([]),
+        { provide: SeasonCalendar, useValue: { load: async () => fallbackActs } },
         { provide: Api, useValue: api },
         { provide: Artwork, useValue: { load: vi.fn(), get: () => 'map.png' } },
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({match}) } } },
       ],
     });
     const fixture = TestBed.createComponent(Matches);
@@ -36,6 +41,39 @@ describe('Manual matches', () => {
     details.scrollIntoView = vi.fn();
     return { fixture, api, el, page: fixture.componentInstance };
   }
+
+  it('filters by Act, season and all history without losing a linked match', async () => {
+    const {fixture, page, el} = await setup(true, '22222222-2222-4222-8222-222222222222');
+    const select = el.querySelector<HTMLSelectElement>('.season select')!;
+    expect(select.value).toBe('V25:I');
+    expect(page.games()).toHaveLength(1);
+    select.value = 'V25:VI';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(page.current()?.id).toBe(id);
+    expect(select.value).toBe('V25:VI');
+    select.value = 'V25';
+    await page.changePeriod(select);
+    expect(page.games()).toHaveLength(2);
+    select.value = 'all';
+    await page.changePeriod(select);
+    await page.refresh();
+    expect(page.period()).toBe('all');
+  });
+
+  it('keeps unsaved comments when a switch is cancelled', async () => {
+    const {page, el} = await setup(true);
+    const select = el.querySelector<HTMLSelectElement>('.season select')!;
+    const before = page.period();
+    page.content = 'Entwurf';
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      select.value = before === 'V25:I' ? 'V25:VI' : 'V25:I';
+      await page.changePeriod(select);
+      expect(select.value).toBe(before);
+      expect(page.content).toBe('Entwurf');
+    } finally { confirm.mockRestore(); }
+  });
 
   it('creates a scrim without asking for an opponent', async () => {
     const { fixture, api, el, page } = await setup();
