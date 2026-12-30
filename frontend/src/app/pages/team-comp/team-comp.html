@@ -3,8 +3,8 @@
     <h1>Teamcomp</h1>
     @if (me.compose) {
       <div class="tabs" role="group" aria-label="Teamcomp">
-        @for (name of ['Generator','Map-Fokus','Rollen & Duos','Vorschläge','Gespeichert']; track name) {
-          @if ((name !== 'Vorschläge' || output())) {
+        @for (name of ['Generator','Map-Fokus','Rollen & Duos','Fähigkeiten','Vorschläge','Gespeichert']; track name) {
+          @if ((name !== 'Fähigkeiten' || me.coach) && (name !== 'Vorschläge' || output())) {
             <button [disabled]="busy()" [class.hub-quiet]="tab!==name" [attr.aria-pressed]="tab===name"
               (click)="tab=name; error.set(''); notice.set('')">{{ name }}</button>
           }
@@ -307,6 +307,62 @@
             </p>
           }
         }
+      } @else if (me.coach) {
+        <div class="pair">
+        <label>Bewerten
+          <select [ngModel]="review" (ngModelChange)="selectReview($event)">
+            <option value="">Grundwerte für alle Maps</option>
+            @for (game of games; track game.id) {
+              @if (game.map===map) {
+                <option [value]="game.id">{{ game.played_at | date:'dd.MM.yy HH:mm' }} · {{ game.opponent || 'Gegner offen' }} · {{ game.map }}</option>
+              }
+            }
+          </select>
+        </label>
+          <label>Agent
+            <select [ngModel]="agent" (ngModelChange)="choose($event,skill)">
+              @for (a of pool; track a) { <option [value]="a">{{ a }}</option> }
+            </select>
+          </label>
+        </div>
+        @if (agent) {
+          <div class="editor">
+            <div #ratingEditor tabindex="-1" class="hub-stack summary">
+              <div class="hub-row">
+                @if (art.get(agent); as image) { <img class="avatar" [src]="image" referrerpolicy="no-referrer" alt=""> }
+                <h2>{{ agent }} · {{ labels[skill] }}</h2>
+              </div>
+              @if (descriptions[skill]) { <p>{{ descriptions[skill] }}</p> }
+              @if (cells.get(agent+':'+skill); as cell) {
+                <small>{{ map }} · {{ cell.value }} / 100 · Basis {{ cell.baseline }} · {{ cell.samples }} Bewertungen</small>
+              }
+              <label>{{ review ? 'Spielbewertung' : 'Grundwert für alle Maps' }}
+                <input type="number" min="0" max="100" [(ngModel)]="value" placeholder="0–100">
+              </label>
+              @if (skill==='info') {
+                <div class="hub-row">
+                  <button class="hub-quiet" (click)="value=50">Stufe 1 · 50</button>
+                  <button class="hub-quiet" (click)="value=100">Stufe 2 · 100</button>
+                </div>
+              }
+              <button [disabled]="value===null || value<0 || value>100 || value%1!==0" (click)="edit()">{{ review ? 'Spiel bewerten' : 'Grundwert speichern' }}</button>
+              <small>Der Grundwert zählt doppelt. Eine neue Bewertung ersetzt den Wert für denselben Agenten und dieselbe Fähigkeit in diesem Spiel.</small>
+            </div>
+            <div class="hub-stack">
+              <h2>Fähigkeiten auf {{ map }}</h2>
+              <div class="skills">
+                @for (r of orderedRules; track r.skill) {
+                  @if (cells.get(agent+':'+r.skill); as rating) {
+                    <button class="skill hub-quiet" [attr.aria-pressed]="skill===r.skill" (click)="choose(agent,r.skill); ratingEditor.focus(); ratingEditor.scrollIntoView({block: 'nearest'})">
+                      <span>{{ labels[r.skill] }}</span><strong>{{ rating.value }}</strong>
+                      <progress [value]="rating.value" max="100"></progress>
+                    </button>
+                  }
+                }
+              </div>
+            </div>
+          </div>
+        } @else { <p>Keine eigenen Agenten in diesem Spiel gefunden.</p> }
       }
     }
     </fieldset>
