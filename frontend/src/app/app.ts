@@ -1,10 +1,11 @@
+import { Api } from './api';
 import { DOCUMENT } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterLink, RouterOutlet],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet],
 
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -15,7 +16,7 @@ import { RouterLink, RouterOutlet } from '@angular/router';
 export class App {
   private readonly document = inject(DOCUMENT);
   readonly isDarkMode = signal(this.getPreferredTheme());
-  message = signal('');
+  readonly api = inject(Api);
 
   constructor() {
     this.applyTheme();
@@ -34,10 +35,10 @@ export class App {
 
     try {
       const savedTheme = window.localStorage.getItem('primer-theme');
-      return savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return savedTheme ? savedTheme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
     } catch (error) {
       console.warn('Could not read the saved theme preference.', error);
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
     }
   }
 
