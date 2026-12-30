@@ -141,4 +141,24 @@ export class Schedule {
     }
   }
 
+  async answer(status: Answer) {
+    const slot = this.current();
+    if (!slot || this.busy() || this.loadingTeam() || status === slot.my_status) return;
+    if (Date.parse(slot.starts_at) <= Date.now()) return this.expire(slot.id);
+    this.busy.set(true);
+    this.error.set('');
+    this.feedback.set('');
+    const path = '/schedule/' + slot.id + '/attendance';
+    try {
+      if (status === null) await this.api.command(path, 'DELETE');
+      else await this.api.command(path, 'PUT', { status });
+      this.update(slot.id, status);
+      if (this.selected() === slot.id) this.feedback.set(status ? 'Antwort gespeichert.' : 'Antwort zurückgesetzt.');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) this.expire(slot.id);
+      else this.error.set((e as Error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
 }

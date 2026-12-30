@@ -39,6 +39,26 @@ describe('Spielplan', () => {
     return { api, fixture, page: fixture.componentInstance, el: fixture.nativeElement as HTMLElement };
   }
 
+  it('distinguishes unanswered from unsure and clears only my answer', async () => {
+    const { api, page, fixture, el } = setup();
+    await fixture.whenStable();
+    expect(api.list).toHaveBeenCalledWith('/schedule');
+    expect(el.textContent).toContain('Scrim gegen Visitors');
+    expect(el.textContent).not.toContain('+ Planen');
+    for (const status of ['available', 'unknown', 'unavailable'] as const) {
+      el.querySelector<HTMLButtonElement>('.options [data-status="' + status + '"]')!.click();
+      await fixture.whenStable();
+      expect(api.command).toHaveBeenLastCalledWith('/schedule/m/attendance', 'PUT', { status });
+      expect(page.current()?.my_status).toBe(status);
+      expect(el.querySelector('.group[data-status="' + status + '"]')?.textContent).toContain('Alex (du)');
+    }
+    el.querySelector<HTMLButtonElement>('.reset')!.click();
+    await fixture.whenStable();
+    expect(api.command).toHaveBeenLastCalledWith('/schedule/m/attendance', 'DELETE');
+    expect(page.members()).toEqual(roster);
+    expect(page.current()?.my_status).toBeNull();
+  });
+
   it('opens the requested Premier window without fabricating a map or match link', async () => {
     const { api, fixture, el } = setup('w');
     await fixture.whenStable();
@@ -47,6 +67,20 @@ describe('Spielplan', () => {
     expect(el.textContent).toContain('Map noch offen');
     expect(el.textContent).toContain('Qualifikation');
     expect(el.querySelector('a')).toBeNull();
+  });
+
+  it('keeps the previous answer on failure and drops closed events', async () => {
+    const { api, fixture, page } = setup();
+    await fixture.whenStable();
+    await page.answer('available');
+    api.command.mockRejectedValueOnce(new ApiError(500));
+    await page.answer('unknown');
+    expect(page.error()).toBeTruthy();
+    expect(page.current()?.my_status).toBe('available');
+    api.command.mockRejectedValueOnce(new ApiError(404));
+    await page.answer(null);
+    expect(page.current()?.id).toBe('w');
+    expect(page.events()).toHaveLength(1);
   });
 
   it('ignores a late roster from a previously selected match', async () => {
