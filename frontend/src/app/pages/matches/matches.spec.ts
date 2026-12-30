@@ -1,3 +1,4 @@
+import { fallbackActs, parseActs, seasonIndex } from './seasons';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
@@ -51,5 +52,32 @@ describe('Manual matches', () => {
     page.edit(page.current()!);
     await page.save({ ...page.draft()!, opponent: '   ' });
     expect(api.command).toHaveBeenCalledWith('/matches/' + id, 'PUT', expect.objectContaining({ opponent: null }));
+  });
+});
+
+describe('VALORANT seasons', () => {
+  it('uses UTC boundaries and includes future and unassigned matches', () => {
+    const games = ['2035-02-01', '2027-01-06T01:00:00+01:00', '2027-01-05T23:59:59Z']
+      .map(played_at => ({played_at}));
+    const index = seasonIndex(games, fallbackActs, Date.parse('2026-12-25'));
+    expect(index.initial).toBe('V26:VI');
+    expect(index.periods.get('V26:VI')).toEqual([games[2]]);
+    expect(index.periods.get('V27:I')).toEqual([games[1]]);
+    expect(index.periods.get('other')).toEqual([games[0]]);
+    expect(index.periods.get('all')).toEqual(games);
+  });
+
+  it('groups half-year calendars under the same season and ignores parent entries', () => {
+    const parent = { uuid:'one', displayName:'V28', type:null, parentUuid:null,
+      startTime:'2028-01-01', endTime:'2028-12-31' };
+    const act = { ...parent, type:'EAresSeasonType::Act', displayName:'ACT I',
+      parentUuid:'one', uuid:'a', endTime:'2028-06-01' };
+    const acts = parseActs([parent, {...parent,uuid:'two'}, act,
+      {...act, parentUuid:'two', uuid:'b', displayName:'ACT IV', startTime:'2028-06-01', endTime:'2028-10-01'}]);
+    const games = [{played_at:'2028-02-01'}, {played_at:'2028-09-01'}];
+    const index = seasonIndex(games, acts, Date.parse('2028-07-01'));
+    expect(index.groups).toHaveLength(1);
+    expect(index.periods.get('V28')).toEqual(games);
+    expect(index.initial).toBe('V28:IV');
   });
 });
