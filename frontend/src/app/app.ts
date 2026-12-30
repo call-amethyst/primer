@@ -34,10 +34,10 @@ export class App {
 
     try {
       const savedTheme = window.localStorage.getItem('primer-theme');
-      return savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return savedTheme ? savedTheme === 'dark' : window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
     } catch (error) {
       console.warn('Could not read the saved theme preference.', error);
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
     }
   }
 
