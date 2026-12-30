@@ -3,7 +3,7 @@
     <h1>Teamcomp</h1>
     @if (me.compose) {
       <div class="tabs" role="group" aria-label="Teamcomp">
-        @for (name of ['Generator','Vorschläge','Gespeichert']; track name) {
+        @for (name of ['Generator','Map-Fokus','Vorschläge','Gespeichert']; track name) {
           @if ((name !== 'Vorschläge' || output())) {
             <button [disabled]="busy()" [class.hub-quiet]="tab!==name" [attr.aria-pressed]="tab===name"
               (click)="tab=name; error.set(''); notice.set('')">{{ name }}</button>
@@ -94,6 +94,7 @@
             </div>
             <small>Prioritäten von 1 bis 10 · {{ settings.duos.length }} bevorzugte Duos</small>
             @if (blocked.length) { <small>Gesperrt · {{ blocked.join(', ') }}</small> }
+            <button class="hub-quiet" (click)="tab='Map-Fokus'">Schwerpunkte anpassen</button>
             <details><summary>Weitere Agenten zulassen</summary>
             <p>Erste Wahl und gute Picks sind erlaubt. Zusätzlich zulassen</p>
             <div class="hub-row">
@@ -115,6 +116,63 @@
             }
             <button [disabled]="players.length!==5 || invalidStrategy" (click)="generate()">Aufstellungen berechnen</button>
           </div>
+        </div>
+      } @else if (tab === 'Map-Fokus') {
+        @if (tab === 'Map-Fokus') {
+          <h2>Schwerpunkte auf {{ map }}</h2>
+          <p class="hub-muted">Nur gewählte Stärken zählen für die Taktik. Die Priorität bestimmt ihr Gewicht. Das Ziel ist die gewünschte Summe für fünf Spieler.</p>
+          <div class="tiles">
+            @for (r of orderedRules; track r.skill) {
+              <div class="tile" [class.active]="r.priority>0">
+                <label class="hub-check"><input type="checkbox" [checked]="r.priority>0"
+                  (change)="r.priority=r.priority>0 ? 0 : 6; output.set(null)">{{ labels[r.skill] }}</label>
+                @if (r.priority>0) {
+                  <div class="pair">
+                    <label>Priorität<input type="number" min="1" max="10" [(ngModel)]="r.priority" (ngModelChange)="output.set(null)"></label>
+                    <label>Ziel<input type="number" min="1" max="500" [(ngModel)]="r.target" (ngModelChange)="output.set(null)"></label>
+                  </div>
+                }
+                <details>
+                  <summary>Pflichtwerte{{ r.minimum || r.specialist ? ' · aktiv' : '' }}</summary>
+                  <small>Gelten auch ohne Schwerpunkt. Minimum für das Team, Spezialist für einen Agenten.</small>
+                  <div class="pair">
+                    <label>Minimum<input type="number" min="0" [max]="r.target" [(ngModel)]="r.minimum" (ngModelChange)="output.set(null)"></label>
+                    <label>Spezialist<input type="number" min="0" max="100" [(ngModel)]="r.specialist" (ngModelChange)="output.set(null)"></label>
+                  </div>
+                </details>
+              </div>
+            }
+          </div>
+          <details>
+            <summary>Agenten für diese Strategie sperren ({{ settings.excluded.length }})</summary>
+            <div class="hub-row">
+              @for (a of agents; track a) {
+                <label class="hub-check"><input type="checkbox" [disabled]="profile.unavailable.includes(a)"
+                  [checked]="profile.unavailable.includes(a) || settings.excluded.includes(a)" (change)="toggle(settings.excluded,a)">{{ a }}</label>
+              }
+            </div>
+          </details>
+          @if (profile.unavailable.length) { <small>Auf {{ map }} immer gesperrt · {{ profile.unavailable.join(', ') }}</small> }
+            <label class="hub-check">
+              <input type="checkbox" [(ngModel)]="settings.auto_tune" (change)="output.set(null)">
+              Prioritäten aus früheren Aufstellungen auf {{ map }} lernen
+            </label>
+          <details>
+            <summary>Gewichtung anpassen</summary>
+              <div class="hub-row">
+                @for (key of factors; track key) {
+                  <label>{{ labels[key] }}<input type="number" [min]="key==='comfort'?1:0" max="100" [(ngModel)]="settings.weights[key]" (ngModelChange)="output.set(null)"></label>
+                }
+              </div>
+            </details>
+          @if (invalidRules) { <p class="hub-error">Ziel 1–500, Priorität 0–10. Pflichtwerte dürfen das Ziel nicht überschreiten. Gewichte 0–100, Komfort mindestens 1.</p> }
+        }
+        <div class="actions hub-row">
+          <button (click)="tab='Generator'">Zur Aufstellung</button>
+          <button class="hub-quiet" (click)="applyPreset('')">Map-Standard</button>
+          <label>Strategiename<input maxlength="60" [(ngModel)]="preset"></label>
+          <button [disabled]="!preset.trim() || invalidStrategy" (click)="storePreset()">Strategie speichern</button>
+          <button class="hub-danger" [disabled]="!preset.trim()" (click)="storePreset(true)">Löschen</button>
         </div>
       } @else if (tab === 'Vorschläge') {
         <div class="hub-row"><h2>{{ map }} · {{ preset || 'Aktuelle Strategie' }}</h2><button class="hub-quiet" (click)="tab='Generator'">Auswahl ändern</button></div>

@@ -202,6 +202,19 @@ export class TeamComp {
     return this.settings?.duos.some(d => !Number.isInteger(d.bonus) || d.bonus < 1 || d.bonus > 10);
   }
 
+  storePreset(remove = false) {
+    const name = this.preset.trim();
+    if (!name || !this.settings) return;
+    const path = '/compositions/' + this.map + '/strategies';
+    return this.run(async () => {
+      if (remove) await this.api.command(path + '/' + encodeURIComponent(name), 'DELETE');
+      else await this.api.command(path, 'PUT', {name, strategy:this.settings});
+      await this.useMap(this.map);
+      if (!remove) this.applyPreset(name);
+      this.notice.set(remove ? 'Strategie gelöscht.' : 'Strategie gespeichert.');
+    });
+  }
+
   toggle(list: string[], id: string) {
     if (list.includes(id)) list.splice(list.indexOf(id),1);
     else list.push(id);
