@@ -4,6 +4,14 @@
       <img src="images/prime_sharks_logo.png" alt="" class="brand__logo" />
       <span class="brand__name">PRIMER</span>
     </a>
+    <nav aria-label="Team">
+      @if (!api.team()) {
+        <a routerLink="/login" routerLinkActive="active">Anmelden</a>
+      }
+    </nav>
+    @if (api.team()) {
+      <button class="hub-quiet logout" (click)="api.logout()">Abmelden</button>
+    }
     <button
       class="theme-toggle"
       type="button"
