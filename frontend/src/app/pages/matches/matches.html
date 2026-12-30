@@ -139,6 +139,34 @@
             <button class="hub-danger" [disabled]="busy()" (click)="archive(g)">Archivieren</button>
           </div>
         }
+        <h2>Team-Kommentare ({{ comments().length }})</h2>
+        @for (c of comments(); track c.id) {
+          <article class="hub-stack">
+            <div><strong>{{ api.name(c.user_id) }}</strong> · <small>{{ c.created_at | date:'dd.MM.yy HH:mm' }}</small></div>
+            <p style="white-space:pre-wrap">{{ c.content }}</p>
+            <div class="hub-row">
+              @if (me.id === c.user_id && !g.archived) {
+                <button class="hub-quiet" [disabled]="busy() || !!commentId || !!content.trim()" (click)="compose(c); focusEditor()">Bearbeiten</button>
+              }
+              @if (me.id === c.user_id || me.moderate) {
+                <button class="hub-danger" [disabled]="busy()" (click)="remove(g,c)">Löschen</button>
+              }
+            </div>
+          </article>
+        }
+        @if (g.archived) {
+          <p>Archiviert · Die Diskussion ist geschlossen.</p>
+        } @else {
+          <form ngNativeValidate class="hub-stack" (ngSubmit)="post(g)">
+            <label>{{ commentId ? 'Kommentar bearbeiten' : 'Für das ganze Team sichtbar' }}
+              <textarea placeholder="Was ist euch im Spiel aufgefallen?" name="content" rows="3" required maxlength="5000" [(ngModel)]="content" [disabled]="busy()"></textarea>
+            </label>
+            <div class="hub-row">
+              <button [disabled]="busy() || !content.trim()">{{ commentId ? 'Speichern' : 'Kommentieren' }}</button>
+              @if (commentId) { <button type="button" class="hub-quiet" (click)="compose()">Abbrechen</button> }
+            </div>
+          </form>
+        }
       } @else if (!busy()) {
         <p>{{ me.manage_matches ? 'Lege mit „+ Neu“ ein Match an.' : 'Hier erscheinen die Spiele deines Teams.' }}</p>
       }

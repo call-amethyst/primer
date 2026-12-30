@@ -31,6 +31,7 @@ interface Game extends Draft {
   duration_ms: number | null;
   scoreboard: Score[];
 }
+interface Comment { id: string; user_id: string; content: string; created_at: string }
 
 @Component({
   selector: 'app-matches',
@@ -51,6 +52,7 @@ export class Matches {
     }, { injector: this.injector });
   }
 
+  focusEditor() { this.host.nativeElement.querySelector('textarea')?.focus(); }
   art = inject(Artwork);
   kinds: Record<string, string> = { scrim: 'Scrim', normal: 'Match', playoff: 'Playoff', other: 'Sonstiges' };
   choices = Object.keys(this.kinds);
@@ -74,11 +76,14 @@ export class Matches {
   games = signal<Game[]>([]);
   maps = signal<string[]>([]);
   current = signal<Game | null>(null);
+  comments = signal<Comment[]>([]);
   draft = signal<Draft | null>(null);
   busy = signal(false);
   error = signal('');
   editing = '';
   lookup = '';
+  content = '';
+  commentId = '';
 
   constructor() {
     this.art.load('maps');
@@ -113,12 +118,15 @@ export class Matches {
   private async select(id: string) {
     if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new Error('Ungültige Match-ID.');
     const game = await this.api.call<Game>('/matches/' + id);
+    const thread = await this.api.list<Comment>('/matches/' + id + '/comments');
     this.current.set(game);
+    this.comments.set(thread);
     this.draft.set(null);
+    this.compose();
   }
 
   open(id: string) {
-    if (this.draft() && !confirm('Entwurf verwerfen?')) return;
+    if ((this.draft() || this.content.trim()) && !confirm('Entwurf verwerfen?')) return;
     return this.run(async () => {
       await this.select(id.trim());
       this.showDetails();
@@ -126,11 +134,13 @@ export class Matches {
   }
 
   refresh() {
-    if (this.draft() && !confirm('Entwurf verwerfen?')) return;
+    if ((this.draft() || this.content.trim()) && !confirm('Entwurf verwerfen?')) return;
     return this.run(() => this.reload(this.current()?.id));
   }
 
   edit(game?: Game, defaultTime = new Date()) {
+    if (this.content.trim() && !confirm('Kommentar verwerfen?')) return;
+    this.compose();
     this.error.set('');
     this.editing = game?.id ?? '';
     const time = game ? new Date(game.played_at) : defaultTime;
@@ -165,11 +175,37 @@ export class Matches {
   }
 
   archive(game: Game) {
-    if (!confirm('Match archivieren? Es bleibt per ID lesbar.')) return;
+    if (!confirm(this.content.trim()
+      ? 'Kommentarentwurf verwerfen und Match archivieren?'
+      : 'Match archivieren? Es bleibt per ID lesbar.')) return;
     return this.run(async () => {
       await this.api.command('/matches/' + game.id, 'DELETE');
       await this.reload(game.id);
     });
   }
 
+  compose(comment?: Comment) {
+    this.commentId = comment?.id ?? '';
+    this.content = comment?.content ?? '';
+    this.error.set('');
+  }
+
+  post(game: Game) {
+    return this.run(async () => {
+      const id = this.commentId;
+      await this.api.call('/matches/' + game.id + '/comments' + (id ? '/' + id : ''),
+        id ? 'PATCH' : 'POST', { content: this.content.trim() });
+      this.compose();
+      await this.select(game.id);
+    });
+  }
+
+  remove(game: Game, comment: Comment) {
+    if (!confirm('Kommentar löschen?')) return;
+    return this.run(async () => {
+      await this.api.command('/matches/' + game.id + '/comments/' + comment.id, 'DELETE');
+      if (this.commentId === comment.id) this.compose();
+      this.comments.update(items => items.filter(c => c.id !== comment.id));
+    });
+  }
 }
