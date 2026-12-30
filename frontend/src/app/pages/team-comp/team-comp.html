@@ -3,7 +3,7 @@
     <h1>Teamcomp</h1>
     @if (me.compose) {
       <div class="tabs" role="group" aria-label="Teamcomp">
-        @for (name of ['Generator','Map-Fokus','Vorschläge','Gespeichert']; track name) {
+        @for (name of ['Generator','Map-Fokus','Rollen & Duos','Vorschläge','Gespeichert']; track name) {
           @if ((name !== 'Vorschläge' || output())) {
             <button [disabled]="busy()" [class.hub-quiet]="tab!==name" [attr.aria-pressed]="tab===name"
               (click)="tab=name; error.set(''); notice.set('')">{{ name }}</button>
@@ -117,7 +117,7 @@
             <button [disabled]="players.length!==5 || invalidStrategy" (click)="generate()">Aufstellungen berechnen</button>
           </div>
         </div>
-      } @else if (tab === 'Map-Fokus') {
+      } @else if (tab === 'Map-Fokus' || tab === 'Rollen & Duos') {
         @if (tab === 'Map-Fokus') {
           <h2>Schwerpunkte auf {{ map }}</h2>
           <p class="hub-muted">Nur gewählte Stärken zählen für die Taktik. Die Priorität bestimmt ihr Gewicht. Das Ziel ist die gewünschte Summe für fünf Spieler.</p>
@@ -166,6 +166,71 @@
               </div>
             </details>
           @if (invalidRules) { <p class="hub-error">Ziel 1–500, Priorität 0–10. Pflichtwerte dürfen das Ziel nicht überschreiten. Gewichte 0–100, Komfort mindestens 1.</p> }
+        } @else {
+          <div class="planner">
+            <div class="hub-stack">
+              <h2>Rollen</h2>
+              @if (profile.tactical_roles) {
+                <small>Viper und Harbor brauchen zusätzlich Omen, Clove, Brimstone, Astra oder Miks. Bei maximal einem Controller sind beide ausgeschlossen.</small>
+                <details>
+                  <summary>Taktische Rollen</summary>
+                  <small>Bei Gleichstand zählen Bewegung, Info, Support und Sichtwände jeweils einmal.</small>
+                  @for (agent of agents; track agent) {
+                    <p>{{ agent }} · {{ labels[profile.agent_roles[agent]] }} · {{ job(agent) }}</p>
+                  }
+                </details>
+              }
+              <div class="role-grid">
+                <strong>Rolle</strong><strong>Min.</strong><strong>Max.</strong>
+                @for (limit of settings.roles; track limit.role) {
+                  <span>{{ labels[limit.role] }}</span>
+                  <input type="number" min="0" max="5" [attr.aria-label]="labels[limit.role]+' Minimum'"
+                    [(ngModel)]="limit.min" (ngModelChange)="output.set(null)">
+                  <input type="number" min="0" max="5" [attr.aria-label]="labels[limit.role]+' Maximum'"
+                    [(ngModel)]="limit.max" (ngModelChange)="output.set(null)">
+                }
+              </div>
+              @if (invalidLimits) { <p class="hub-error">Die Rollengrenzen müssen zusammen fünf Plätze erlauben.</p> }
+            </div>
+            <div class="hub-stack">
+              <h2>Bevorzugte Duos</h2>
+              <p class="hub-muted">Nur diese beiden Spieler erhalten den Bonus mit diesen beiden Agenten. Sie dürfen die Agenten tauschen. Insgesamt sind höchstens 10 Bonuspunkte möglich.</p>
+              @for (duo of settings.duos; track duo) {
+                <div class="hub-row">
+                  <strong>{{ api.name(duo.first_user) }} + {{ api.name(duo.second_user) }}</strong>
+                  <span>{{ duo.first }} + {{ duo.second }}</span>
+                  @if (!players.includes(duo.first_user) || !players.includes(duo.second_user)) {
+                    <small class="hub-muted">Duo nicht vollständig im Kader</small>
+                  }
+                  <label>Bonus<input type="number" min="1" max="10" [(ngModel)]="duo.bonus" (ngModelChange)="output.set(null)"></label>
+                  <button class="hub-quiet" (click)="settings.duos.splice($index,1); output.set(null)">Entfernen</button>
+                </div>
+              }
+              @if (invalidBonus) { <p class="hub-error">Bitte eine ganze Zahl von 1 bis 10 wählen.</p> }
+              <div class="pair">
+                <select aria-label="Erster Spieler" [(ngModel)]="firstUser">
+                  <option value="">Spieler 1</option>
+                  @for (p of me.teammates; track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+                </select>
+                <select aria-label="Zweiter Spieler" [(ngModel)]="secondUser">
+                  <option value="">Spieler 2</option>
+                  @for (p of me.teammates; track p.id) { <option [value]="p.id" [disabled]="p.id===firstUser">{{ p.name }}</option> }
+                </select>
+              </div>
+              <div class="hub-row">
+                <button class="hub-quiet" (click)="doubleDash()">Double Dash</button>
+                <select aria-label="Erster Agent" [(ngModel)]="first">
+                  <option value="">Agent 1</option>
+                  @for (a of agents; track a) { <option [value]="a">{{ a }}</option> }
+                </select>
+                <select aria-label="Zweiter Agent" [(ngModel)]="second">
+                  <option value="">Agent 2</option>
+                  @for (a of agents; track a) { <option [value]="a" [disabled]="a===first">{{ a }}</option> }
+                </select>
+                <button [disabled]="!first || !second || duplicateDuo || settings.duos.length>=30" (click)="addDuo()">Duo hinzufügen</button>
+              </div>
+            </div>
+          </div>
         }
         <div class="actions hub-row">
           <button (click)="tab='Generator'">Zur Aufstellung</button>

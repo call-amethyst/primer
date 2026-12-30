@@ -90,6 +90,10 @@ export class TeamComp {
   bad = false;
   profile?: Profile;
   settings?: Strategy;
+  firstUser = '';
+  secondUser = '';
+  first = '';
+  second = '';
   preset = '';
   title = '';
   saved: Saved[] = [];
@@ -186,6 +190,7 @@ export class TeamComp {
   }
 
   applyPreset(name: string) {
+    this.firstUser = this.secondUser = this.first = this.second = '';
     this.preset = name;
     this.settings = structuredClone(this.profile?.presets.find(p => p.name === name)?.strategy ?? this.profile?.defaults);
     this.clearBlockedLocks();
@@ -200,6 +205,26 @@ export class TeamComp {
 
   get invalidBonus() {
     return this.settings?.duos.some(d => !Number.isInteger(d.bonus) || d.bonus < 1 || d.bonus > 10);
+  }
+
+  get duplicateDuo() {
+    return !this.firstUser || !this.secondUser || this.firstUser === this.secondUser ||
+      this.first === this.second || this.settings?.duos.some(d =>
+        [d.first_user, d.second_user].includes(this.firstUser) &&
+        [d.first_user, d.second_user].includes(this.secondUser) &&
+        [d.first, d.second].includes(this.first) && [d.first, d.second].includes(this.second));
+  }
+
+  doubleDash() {
+    this.first = 'JETT';
+    this.second = 'WAYLAY';
+  }
+
+  addDuo() {
+    if (!this.settings || !this.first || !this.second || this.duplicateDuo || this.settings.duos.length >= 30) return;
+    this.settings.duos.push({first_user:this.firstUser, second_user:this.secondUser, first:this.first, second:this.second, bonus:5});
+    this.firstUser = this.secondUser = this.first = this.second = '';
+    this.output.set(null);
   }
 
   storePreset(remove = false) {

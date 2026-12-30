@@ -80,6 +80,33 @@ describe('TeamComp', () => {
     expect(page.smokeConflict).toBe(false);
   });
 
+  it('checks role capacity and treats reversed pairs as duplicates', async () => {
+    const {fixture,page} = setup();
+    await fixture.whenStable();
+    expect(page.invalidLimits).toBe(false);
+    page.settings!.roles[0].max = 1;
+    expect(page.invalidLimits).toBe(true);
+    page.first = 'JETT';
+    page.second = 'SOVA';
+    page.addDuo();
+    expect(page.settings!.duos).toHaveLength(0);
+    page.firstUser = '0';
+    page.secondUser = '1';
+    page.addDuo();
+    page.firstUser = '1';
+    page.secondUser = '0';
+    page.first = 'SOVA';
+    page.second = 'JETT';
+    page.addDuo();
+    expect(page.settings!.duos).toHaveLength(1);
+    page.secondUser = '2';
+    page.addDuo();
+    expect(page.settings!.duos).toHaveLength(2);
+    page.applyPreset('');
+    expect(page.settings!.duos).toHaveLength(0);
+    expect(page.invalidLimits).toBe(false);
+  });
+
   it('keeps map bans, preset exclusions and temporary bans separate', async () => {
     const {fixture,page} = setup();
     await fixture.whenStable();
