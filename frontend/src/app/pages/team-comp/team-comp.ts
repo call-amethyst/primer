@@ -91,6 +91,7 @@ export class TeamComp {
   profile?: Profile;
   settings?: Strategy;
   preset = '';
+  title = '';
   saved: Saved[] = [];
   slots: Slot[] = [];
   event = inject(ActivatedRoute).snapshot.queryParamMap.get('event') ?? '';
@@ -241,6 +242,24 @@ export class TeamComp {
     this.output.set(null);
     this.notice.set('Alle fünf Picks fixiert. Ändere einzelne Picks und berechne erneut.');
 
+  }
+
+  save(row: Lineup) {
+    return this.run(async () => {
+      await this.api.call('/compositions','POST',{name:this.title.trim(),request:this.request(row)});
+      this.saved = await this.api.call<Saved[]>('/compositions');
+      this.notice.set('Aufstellung gespeichert.');
+      this.title = '';
+      this.tab = 'Gespeichert';
+    });
+  }
+
+  remove(comp: Saved) {
+    if (!confirm('Aufstellung löschen?')) return;
+    return this.run(async () => {
+      await this.api.command('/compositions/' + comp.id,'DELETE');
+      this.saved = this.saved.filter(c => c.id !== comp.id);
+    });
   }
 
 }

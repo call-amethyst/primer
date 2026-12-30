@@ -21,6 +21,7 @@
         <article class="hub-stack">
           <div class="hub-row">
             <h2>{{ c.name }} · {{ c.map }}</h2>
+            @if (me.compose) { <button class="hub-danger" (click)="remove(c)">Löschen</button> }
           </div>
           @if (c.event_id) {
             @if (eventFor(c.event_id); as date) {
@@ -118,10 +119,14 @@
       } @else if (tab === 'Vorschläge') {
         <div class="hub-row"><h2>{{ map }} · {{ preset || 'Aktuelle Strategie' }}</h2><button class="hub-quiet" (click)="tab='Generator'">Auswahl ändern</button></div>
         @if (output(); as data) {
+          @if (data.results.length) {
+            <label>Name zum Speichern<input maxlength="60" placeholder="z. B. Standard A" [(ngModel)]="title"></label>
+          }
           @for (row of data.results; track $index) {
             <article class="hub-stack">
               <div class="hub-row"><h2>Vorschlag {{ $index + 1 }} · {{ row.score }}/100</h2>
                 <button class="hub-quiet" (click)="useLineup(row)">Picks anpassen</button>
+                <button [disabled]="!title.trim()" (click)="save(row)">Speichern</button>
               </div>
               <div class="picks">
                 @for (p of row.picks; track p.user_id) {
