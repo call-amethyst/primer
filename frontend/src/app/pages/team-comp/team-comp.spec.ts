@@ -46,6 +46,38 @@ describe('TeamComp', () => {
     expect(boxes).toHaveLength(6);
     Array.from(boxes).slice(1).forEach(box => box.click());
     expect(page.players).toEqual(['1','2','3','4','5']);
+    await page.generate();
+    expect(api.call).toHaveBeenLastCalledWith('/compositions/generate','POST',
+      expect.objectContaining({event_id:'m',players:page.players.map(user_id => ({user_id,lock:null}))}));
+  });
+
+  it('starts with five players and blocks conflicting locks', async () => {
+    const {fixture,page,api} = setup();
+    await fixture.whenStable();
+    expect(page.players).toHaveLength(5);
+    page.locks = {'0':'JETT','1':'JETT'};
+    await page.generate();
+    expect(page.error()).toContain('einmal');
+    page.locks = {'1':'SOVA'};
+    await page.generate();
+    expect(api.call).toHaveBeenLastCalledWith('/compositions/generate','POST',
+      expect.objectContaining({map:'BIND',allow_bad:false,allow_unrated:false}));
+  });
+
+  it('explains why a wall controller needs a primary smoke slot', async () => {
+    const {fixture,page} = setup();
+    await fixture.whenStable();
+    page.profile!.tactical_roles = {VIPER:'slicer_controller', HARBOR:'slicer_controller', OMEN:'fighter_controller'};
+    page.settings!.roles[0].max = 1;
+    page.locks = {'0':'VIPER'};
+    await page.generate();
+    expect(page.error()).toContain('Controller-Maximum');
+    page.settings!.roles[0].max = 2;
+    expect(page.smokeConflict).toBe(false);
+    page.locks['1'] = 'HARBOR';
+    expect(page.smokeConflict).toBe(true);
+    page.locks['1'] = 'OMEN';
+    expect(page.smokeConflict).toBe(false);
   });
 
   it('keeps map bans, preset exclusions and temporary bans separate', async () => {

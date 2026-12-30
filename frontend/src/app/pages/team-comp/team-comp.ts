@@ -38,6 +38,7 @@ export class TeamComp {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
+  readonly output = signal<Output | null>(null);
   readonly labels: Record<string,string> = {
     minimum:'Minimum',target:'Ziel',specialist:'Spezialist',priority:'Priorität',
     info: 'Info', control: 'Map Control', stall: 'Stall', damage: 'Damage (Util)',
@@ -48,6 +49,32 @@ export class TeamComp {
     familiarity: 'Gemeinsame Picks', performance: 'Duo-Ergebnisse',
     duelist: 'Duellant', controller: 'Controller', initiator: 'Initiator', sentinel: 'Wächter',
   };
+  readonly jobs: Record<string,string> = {
+    movement_duelist: 'Movement', fighter_duelist: 'Fighter',
+    info_initiator: 'Info', support_initiator: 'Support',
+    support_controller: 'Support', fighter_controller: 'Fighter', slicer_controller: 'Wall',
+    info_sentinel: 'Info', wall_sentinel: 'Blockade', fighter_sentinel: 'Fighter',
+    hybrid: 'Hybrid', flex: 'Flex',
+  };
+
+  job(agent: string) {
+    const key = this.profile?.tactical_roles?.[agent];
+    return key ? this.jobs[key] : undefined;
+  }
+
+  get smokeConflict() {
+    const roles = this.profile?.tactical_roles;
+    if (!roles) return false;
+    const locked = this.players.map(id => roles[this.locks[id]]);
+    const walls = locked.filter(role => role === 'slicer_controller').length;
+    const max = this.settings?.roles.find(limit => limit.role === 'controller')?.max ?? 5;
+    return walls > 0 && (walls >= max || (locked.filter(Boolean).length === 5 &&
+      !locked.some(role => role === 'support_controller' || role === 'fighter_controller')));
+  }
+
+  readonly ranks: Record<string,string> = { MAIN:'Erste Wahl', GOOD:'Gut', AVERAGE:'Situativ', BAD:'Notfall', NOT_PLAYED:'Noch nie gespielt' };
+  readonly factors = ['comfort','coverage','experience','familiarity','performance'] as const;
+  readonly ruleFields = ['minimum','target','specialist','priority'] as const;
   readonly columns = ['info','stall','lineup','flash','debuff','pull','stun','deafen','entry','smoke','damage'];
   tab = 'Generator';
   map = '';
@@ -113,8 +140,21 @@ export class TeamComp {
     return [...new Set([...(this.profile?.unavailable ?? []), ...(this.settings?.excluded ?? []), ...this.bans])];
   }
 
+  get invalidRules() {
+    return this.settings?.rules.some(r => this.ruleFields.some(k => !Number.isInteger(r[k]) || r[k] < 0)
+      || r.target < 1 || r.target > 500 || r.minimum > r.target || r.priority > 10
+      || r.specialist > Math.min(r.target,100)) ||
+      this.factors.some(k => {
+        const value = this.settings?.weights[k] ?? NaN;
+        return !Number.isInteger(value) || value < (k==='comfort'?1:0) || value > 100;
+      });
+  }
+
+  get invalidStrategy() { return this.invalidLimits || this.invalidBonus || this.invalidRules; }
+
   clearBlockedLocks() {
     for (const id of this.players) if (this.blocked.includes(this.locks[id])) delete this.locks[id];
+    this.output.set(null);
   }
 
   get slot() { return this.slots.find(s => s.id === this.event); }
@@ -150,11 +190,57 @@ export class TeamComp {
     this.clearBlockedLocks();
   }
 
+  get invalidLimits() {
+    const roles = this.settings?.roles ?? [];
+    return roles.some(r => !Number.isInteger(r.min) || !Number.isInteger(r.max) ||
+      r.min < 0 || r.max > 5 || r.min > r.max) ||
+      roles.reduce((sum,r) => sum + r.min, 0) > 5 || roles.reduce((sum,r) => sum + r.max, 0) < 5;
+  }
+
+  get invalidBonus() {
+    return this.settings?.duos.some(d => !Number.isInteger(d.bonus) || d.bonus < 1 || d.bonus > 10);
+  }
+
   toggle(list: string[], id: string) {
     if (list.includes(id)) list.splice(list.indexOf(id),1);
     else list.push(id);
     if (list === this.players) delete this.locks[id];
     this.clearBlockedLocks();
+  }
+
+  private request(lineup?: Lineup) {
+    return {
+      map:this.map, strategy:this.settings, event_id:this.event || null, bans:this.bans,
+      allow_average:this.average, allow_unrated:this.unrated, allow_bad:this.bad,
+      players:this.players.map(user_id => ({
+        user_id, lock:lineup?.picks.find(p => p.user_id === user_id)?.agent || this.locks[user_id] || null,
+      })),
+    };
+  }
+
+  generate() {
+    this.output.set(null);
+    if (this.smokeConflict) {
+      this.error.set('Viper und Harbor brauchen einen Controller mit regulären Smokes. Prüfe feste Picks und das Controller-Maximum unter Rollen & Duos.');
+      return;
+    }
+    const locked = this.players.map(id => this.locks[id]).filter(Boolean);
+    if (new Set(locked).size !== locked.length || locked.some(a => this.blocked.includes(a))) {
+      this.error.set('Jeder feste Agent muss frei sein und darf nur einmal vorkommen.');
+      return;
+    }
+    return this.run(async () => {
+      this.output.set(await this.api.call<Output>('/compositions/generate','POST',this.request()));
+      this.tab = 'Vorschläge';
+    });
+  }
+
+  useLineup(row: Lineup) {
+    this.tab = 'Generator';
+    this.locks = Object.fromEntries(row.picks.map(p => [p.user_id,p.agent]));
+    this.output.set(null);
+    this.notice.set('Alle fünf Picks fixiert. Ändere einzelne Picks und berechne erneut.');
+
   }
 
 }

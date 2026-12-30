@@ -3,10 +3,11 @@
     <h1>Teamcomp</h1>
     @if (me.compose) {
       <div class="tabs" role="group" aria-label="Teamcomp">
-        @for (name of ['Generator','Gespeichert']; track name) {
-
+        @for (name of ['Generator','Vorschläge','Gespeichert']; track name) {
+          @if ((name !== 'Vorschläge' || output())) {
             <button [disabled]="busy()" [class.hub-quiet]="tab!==name" [attr.aria-pressed]="tab===name"
               (click)="tab=name; error.set(''); notice.set('')">{{ name }}</button>
+          }
         }
       </div>
     }
@@ -69,7 +70,7 @@
                   </span>
                 </label>
                 @if (players.includes(p.id)) {
-                  <select [attr.aria-label]="'Agent für ' + p.name" [(ngModel)]="locks[p.id]">
+                  <select [attr.aria-label]="'Agent für ' + p.name" [(ngModel)]="locks[p.id]" (ngModelChange)="output.set(null)">
                     <option [ngValue]="undefined">Automatisch</option>
                     @for (a of agents; track a) { <option [value]="a" [disabled]="blocked.includes(a)">{{ a }}{{ blocked.includes(a) ? " · gesperrt" : "" }}</option> }
                   </select>
@@ -95,9 +96,9 @@
             <details><summary>Weitere Agenten zulassen</summary>
             <p>Erste Wahl und gute Picks sind erlaubt. Zusätzlich zulassen</p>
             <div class="hub-row">
-              <label class="hub-check"><input type="checkbox" [(ngModel)]="average">Situativ</label>
-              <label class="hub-check"><input type="checkbox" [(ngModel)]="unrated">Unbewertet</label>
-              <label class="hub-check"><input type="checkbox" [(ngModel)]="bad">Notfall</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="average" (change)="output.set(null)">Situativ</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="unrated" (change)="output.set(null)">Unbewertet</label>
+              <label class="hub-check"><input type="checkbox" [(ngModel)]="bad" (change)="output.set(null)">Notfall</label>
             </div>
             </details>
             <details>
@@ -108,8 +109,39 @@
                 }
               </div>
             </details>
+            @if (invalidStrategy) {
+              <p class="hub-error">{{ invalidLimits || invalidBonus ? 'Bitte Rollen & Duos prüfen.' : 'Bitte Ziele und Gewichte im Map-Fokus prüfen.' }}</p>
+            }
+            <button [disabled]="players.length!==5 || invalidStrategy" (click)="generate()">Aufstellungen berechnen</button>
           </div>
         </div>
+      } @else if (tab === 'Vorschläge') {
+        <div class="hub-row"><h2>{{ map }} · {{ preset || 'Aktuelle Strategie' }}</h2><button class="hub-quiet" (click)="tab='Generator'">Auswahl ändern</button></div>
+        @if (output(); as data) {
+          @for (row of data.results; track $index) {
+            <article class="hub-stack">
+              <div class="hub-row"><h2>Vorschlag {{ $index + 1 }} · {{ row.score }}/100</h2>
+                <button class="hub-quiet" (click)="useLineup(row)">Picks anpassen</button>
+              </div>
+              <div class="picks">
+                @for (p of row.picks; track p.user_id) {
+                  <div>
+                    <ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" />
+                    <small>{{ labels[profile.agent_roles[p.agent]] }} @if (job(p.agent); as role) { · {{ role }} }</small>
+                    @if (locks[p.user_id] === p.agent) { <strong>Fixiert</strong> }
+                    <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Spiele</small>
+                  </div>
+                }
+              </div>
+            </article>
+          } @empty {
+            <p role="status">Keine passende Aufstellung.
+              @if (data.missing.length) { Keine erlaubten Picks für
+                @for (id of data.missing; track id) { <b>{{ api.name(id) }} </b> }
+              } @else { Prüfe Rollengrenzen, Mindestwerte, Spezialisten und doppelt benötigte Agenten. Viper und Harbor brauchen zusätzliche reguläre Smokes. }
+            </p>
+          }
+        }
       }
     }
     </fieldset>
