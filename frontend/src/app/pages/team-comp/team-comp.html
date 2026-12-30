@@ -119,6 +119,20 @@
       } @else if (tab === 'Vorschläge') {
         <div class="hub-row"><h2>{{ map }} · {{ preset || 'Aktuelle Strategie' }}</h2><button class="hub-quiet" (click)="tab='Generator'">Auswahl ändern</button></div>
         @if (output(); as data) {
+          @if (settings.auto_tune && data.tuning; as tuning) {
+            <details><summary>Teamdaten und Modell</summary>
+              <small>{{ data.estimator ? "Trainiertes Modell · " + data.estimator : "Kein freigegebenes Modell für diese Map" }}</small>
+              <strong>Teamdaten · {{ map }} · Siege {{ tuning.wins }} · Niederlagen {{ tuning.losses }}</strong>
+              <div class="hub-row">
+                @for (change of tuning.changes; track change.skill) {
+                  <span>{{ labels[change.skill] }} {{ change.percent > 0 ? '+' : '' }}{{ change.percent }} %</span>
+                } @empty {
+                  <small>{{ tuning.wins && tuning.losses ? 'Keine messbaren Unterschiede in der Abdeckung.' : 'Unveränderte Prioritäten. Es fehlen vollständige Aufstellungen mit Siegen oder Niederlagen.' }}</small>
+                }
+              </div>
+              <small>Verglichen wird die Zielabdeckung bei Siegen und Niederlagen. Die Prioritäten ändern sich um höchstens 40 %. Mindestwerte bleiben bestehen.</small>
+            </details>
+          }
           @if (data.results.length) {
             <label>Name zum Speichern<input maxlength="60" placeholder="z. B. Standard A" [(ngModel)]="title"></label>
           }
@@ -138,6 +152,29 @@
                   </div>
                 }
               </div>
+              <div class="hub-row">
+                @for (key of factors; track key) { <strong>{{ labels[key] }} {{ row[key] }}</strong> }
+                @if (row.model_points != null) { <strong>Modell {{ row.model_points > 0 ? "+" : "" }}{{ row.model_points }} Punkte</strong> }
+              </div>
+              <details>
+                <summary>Duos auf {{ map }} · +{{ row.bonus }} Bonuspunkte</summary>
+                <p class="hub-muted">Jedes der zehn Paare startet mit vier neutralen Spielen. Ohne Daten liegt der Wert bei 50. Die Bilanz zählt nur verknüpfte Spieler mit genau diesen Agenten.</p>
+                @for (pair of row.evidence; track $index) {
+                  <div class="hub-row">
+                    <strong>{{ api.name(pair.first_user) }} · {{ pair.first }} + {{ api.name(pair.second_user) }} · {{ pair.second }}</strong>
+                    @if (pair.bonus) { <strong>+{{ pair.bonus }}</strong> }
+                    @if (pair.record; as r) {
+                      Spiele {{ r.games }} · Siege {{ r.wins }} · Niederlagen {{ r.losses }} · Remis {{ r.games-r.wins-r.losses }}
+                    }
+                  </div>
+                } @empty { <p>Keine gemeinsamen Spiele oder bevorzugten Duos.</p> }
+              </details>
+              <details>
+                <summary>Abdeckung pro Fähigkeit</summary>
+                @for (b of row.breakdown; track b.skill) {
+                  <div class="metric">{{ labels[b.skill] }} <progress [value]="b.total" [max]="b.target"></progress>{{ b.total }}/{{ b.target }}</div>
+                }
+              </details>
             </article>
           } @empty {
             <p role="status">Keine passende Aufstellung.
