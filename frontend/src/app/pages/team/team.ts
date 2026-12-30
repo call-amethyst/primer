@@ -19,6 +19,9 @@ export class TeamPage {
   private api = inject(Api);
   roles = ['player', 'substitute', 'captain', 'coach', 'analyst', 'manager', 'admin'];
   members = signal<Member[]>([]);
+  invitation = signal<{ code: string; roles: string[] } | null>(null);
+  copyStatus = signal('');
+  selected = ['player'];
   busy = signal(false);
   message = signal('');
   target = signal('');
@@ -42,6 +45,26 @@ export class TeamPage {
       this.message.set(e instanceof ApiError && e.status === 409
         ? 'Mindestens ein aktiver Admin muss bleiben.' : (e as Error).message);
     } finally { this.busy.set(false); }
+  }
+
+  invite() {
+    const roles = [...this.selected];
+    this.copyStatus.set('');
+    return this.run('invite', async () => {
+      const code = await this.api.call<string>('/invitations', 'POST', { roles });
+      this.invitation.set({ code, roles });
+    });
+  }
+
+  async copyCode(input: HTMLInputElement) {
+    try {
+      await navigator.clipboard.writeText(input.value);
+      this.copyStatus.set('Code kopiert.');
+    } catch {
+      input.focus();
+      input.select();
+      this.copyStatus.set('Der Code ist markiert. Bitte kopiere ihn manuell.');
+    }
   }
 
   save(member: Member) {
