@@ -6,6 +6,7 @@
     </a>
     <nav aria-label="Team">
       @if (api.team(); as me) {
+        <a routerLink="/schedule" routerLinkActive="active">Spielplan</a>
         <a routerLink="/matches" routerLinkActive="active">Matches</a>
         <a routerLink="/rankings" routerLinkActive="active">Rankings</a>
         @if (me.admin) { <a routerLink="/team" routerLinkActive="active">Team</a> }

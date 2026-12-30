@@ -8,6 +8,7 @@
         }
       </div>
       <div class="hub-row toolbar">
+        <a routerLink="/schedule">Spielplan →</a>
         <button class="hub-quiet compact" [disabled]="busy()" (click)="refresh()">Aktualisieren</button>
       </div>
       @if (total()) {
@@ -115,6 +116,9 @@
         </div>
         <div class="hub-row toolbar">
           <details><summary>Match-ID</summary><code>{{ g.id }}</code></details>
+          @if (upcoming(g)) {
+            <a routerLink="/schedule" [queryParams]="{ event: g.id }">Verfügbarkeit angeben →</a>
+          }
         </div>
         @if (g.rounds_for != null) {
           <div class="hub-stack">
