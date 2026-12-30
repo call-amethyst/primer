@@ -1,6 +1,7 @@
 //! Keep player-specific assignments distinct until all applicable duo scores
 //! are known. Stream the final player so the full search never accumulates.
 use super::model::{Choice, Coverage, Rating, Request, ResultRow, Strategy, Suggestions};
+use super::plan::Plan;
 use super::tuning::{self, Game, Tuning};
 use crate::valorant::{Agent, Rank};
 use std::collections::{BTreeMap, HashMap};
@@ -245,12 +246,13 @@ fn ordering(map: crate::valorant::Map, score: u32, row: &ResultRow) -> OrderKey 
 }
 
 pub fn generate(
-    request: &Request,
+    plan: &Plan,
     choices: &[Choice],
     ratings: &[Rating],
     pairs: &Pairs,
     games: &[Game],
 ) -> Suggestions {
+    let request = plan.request();
     let trained = request
         .strategy
         .auto_tune
