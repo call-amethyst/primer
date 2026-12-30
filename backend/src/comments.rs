@@ -53,7 +53,6 @@ async fn list_comments(
     Path(game): Path<MatchId>,
     Query(page): Query<Page>,
 ) -> Result<Json<Vec<Comment>>, Error> {
-    page.validate()?;
     sqlx::query!("SELECT id FROM matches WHERE id = $1", game.0)
         .fetch_optional(&state.pool)
         .await?
@@ -65,8 +64,8 @@ async fn list_comments(
          FROM comments WHERE match_id = $1
          ORDER BY created_at, id LIMIT $2 OFFSET $3",
         game.0,
-        page.limit,
-        page.offset,
+        page.limit(),
+        page.offset(),
     )
     .fetch_all(&state.pool)
     .await?;
@@ -235,10 +234,7 @@ mod tests {
         let (_, Json(second)) = post("second").await?;
         assert!(matches!(post("  ").await, Err(Error::BadRequest)));
 
-        let page = Query(Page {
-            limit: 50,
-            offset: 0,
-        });
+        let page = Query(Page::new(50, 0)?);
         let Json(thread) = list_comments(member(teammate), state.clone(), Path(game), page).await?;
         assert_eq!(thread.len(), 2);
         let item = || Path((game, first.id));

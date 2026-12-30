@@ -158,7 +158,6 @@ async fn save(
 }
 
 async fn games(pool: &PgPool, id: Option<Uuid>, page: Page) -> Result<Vec<Game>, Error> {
-    page.validate()?;
     let rows = sqlx::query_as!(
         Game,
         r#"SELECT m.id, m.map, m.kind AS "kind: Kind", m.custom_type, m.opponent, m.played_at,
@@ -169,8 +168,8 @@ async fn games(pool: &PgPool, id: Option<Uuid>, page: Page) -> Result<Vec<Game>,
            WHERE CASE WHEN $1::uuid IS NULL THEN NOT m.archived ELSE m.id = $1 END
            ORDER BY played_at DESC, id LIMIT $2 OFFSET $3"#,
         id,
-        page.limit,
-        page.offset,
+        page.limit(),
+        page.offset(),
     )
     .fetch_all(pool)
     .await?;
@@ -202,17 +201,10 @@ async fn get(
     State(state): State<AppState>,
     Path(id): Path<MatchId>,
 ) -> Result<Json<GameDetails>, Error> {
-    let game = games(
-        &state.pool,
-        Some(id.0),
-        Page {
-            limit: 1,
-            offset: 0,
-        },
-    )
-    .await?
-    .pop()
-    .ok_or(Error::NotFound)?;
+    let game = games(&state.pool, Some(id.0), Page::new(1, 0)?)
+        .await?
+        .pop()
+        .ok_or(Error::NotFound)?;
     let scoreboard = if game.rounds_for.is_some() {
         sqlx::query_as!(
             PlayerStats,
