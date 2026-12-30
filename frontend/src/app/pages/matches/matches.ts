@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { afterNextRender, Component, computed, ElementRef, Injector, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Api } from '../../api';
 import { Act, actKey, SeasonCalendar, seasonIndex } from './seasons';
@@ -36,7 +36,7 @@ interface Comment { id: string; user_id: string; content: string; created_at: st
 
 @Component({
   selector: 'app-matches',
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, RouterLink],
   templateUrl: './matches.html',
   styleUrl: './matches.scss',
 })
