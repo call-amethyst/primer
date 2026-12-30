@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    auth::{extractor::AuthenticatedUser, sessions::Token},
+    auth::{extractor::AuthenticatedUser, sessions::InvitationCode},
     error::Error,
 };
 
@@ -135,7 +135,7 @@ async fn invite(
 ) -> Result<(StatusCode, Json<String>), Error> {
     validate(&input.roles)?;
     let mut tx = admin(&state.pool, actor.id).await?;
-    let token = Token::random();
+    let token = InvitationCode::random();
     sqlx::query!(
         "INSERT INTO invitations(token_hash,roles,issued_by) VALUES ($1,$2::text[],$3)",
         &token.hash(),

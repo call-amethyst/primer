@@ -5,7 +5,7 @@ use axum::{
 
 use uuid::Uuid;
 
-use crate::{AppState, auth::sessions::Token, error::Error};
+use crate::{AppState, auth::sessions::AccessToken, error::Error};
 
 /// Only non-secret identity fields are available to protected endpoints.
 pub struct Identity {
@@ -26,7 +26,7 @@ impl FromRequestParts<AppState> for AuthenticatedUser {
         if let Some(auth) = parts.headers.get(AUTHORIZATION) {
             let token = extract_bearer_token(auth.to_str().map_err(|_| Error::Unauthorized)?)
                 .ok_or(Error::Unauthorized)?;
-            let token = Token::from_base_64(token).ok_or(Error::Unauthorized)?;
+            let token = AccessToken::from_base_64(token).ok_or(Error::Unauthorized)?;
             let user = state.auth.authenticate(&token).await?;
             crate::access::active_roles(&state.pool, user.id).await?;
             Ok(Self(user))
