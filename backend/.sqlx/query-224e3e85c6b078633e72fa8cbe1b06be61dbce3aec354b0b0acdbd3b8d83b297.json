@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO observed_picks(game_id,red,agent,user_id) VALUES($1,$2,$3,\n            (SELECT l.user_id FROM premier_links l JOIN history_sources s USING(user_id)\n            JOIN users u ON u.id=l.user_id AND u.enabled WHERE l.puuid=$4 AND $5))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "224e3e85c6b078633e72fa8cbe1b06be61dbce3aec354b0b0acdbd3b8d83b297"
+}

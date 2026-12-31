@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM history_retries r WHERE NOT EXISTS(SELECT FROM history_jobs j WHERE j.riot_id=r.riot_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e7d9a416c6538d147b5350feee88a0de6a99f66024ef2981e176546af68d4b6d"
+}

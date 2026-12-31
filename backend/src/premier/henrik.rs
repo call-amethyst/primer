@@ -1,4 +1,5 @@
 mod calendar;
+mod observations;
 
 use std::{collections::HashSet, time::Duration};
 
@@ -26,13 +27,13 @@ enum Region {
     Br,
 }
 
-pub(super) struct Henrik {
+pub struct Henrik {
     region: Region,
     client: Client,
 }
 
 impl Henrik {
-    pub(super) fn new(region: &str, key: &str) -> Result<Self, SyncError> {
+    pub(crate) fn new(region: &str, key: &str) -> Result<Self, SyncError> {
         let region = region
             .trim()
             .parse()
@@ -54,12 +55,39 @@ impl Henrik {
         Ok(Self { region, client })
     }
 
+    pub(crate) fn configured() -> Result<Self, SyncError> {
+        let region = std::env::var("PRIMER_PREMIER_REGION").unwrap_or_default();
+        Self::new(
+            if region.is_empty() { "eu" } else { &region },
+            &std::env::var("HENRIK_API_KEY").unwrap_or_default(),
+        )
+    }
+
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, SyncError> {
+        // One budget for Premier, account lookups and historical jobs, even across clients.
+        static GATE: tokio::sync::Mutex<Option<tokio::time::Instant>> =
+            tokio::sync::Mutex::const_new(None);
+        let mut gate = GATE.lock().await;
+        if let Some(deadline) = *gate {
+            tokio::time::sleep_until(deadline).await;
+        }
+        *gate = tokio::time::Instant::now().checked_add(Duration::from_millis(2500));
         let mut response = self
             .client
             .get(format!("https://api.henrikdev.xyz/valorant/{path}"))
             .send()
             .await?;
+        if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            let delay = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(61)
+                .clamp(61, 3600);
+            *gate = tokio::time::Instant::now().checked_add(Duration::from_secs(delay));
+        }
+        drop(gate);
         if response.status() != StatusCode::OK {
             return Err(SyncError::Http(response.status().as_u16()));
         }
@@ -133,9 +161,13 @@ impl PremierProvider for Henrik {
     }
 
     async fn report(&self, team: Uuid, id: Uuid) -> Result<Report, SyncError> {
-        self.get::<Game>(&format!("v4/match/{}/{id}", self.region))
-            .await
-            .and_then(|game| game.validate(team, id))
+        let data = self
+            .get::<serde_json::Value>(&format!("v4/match/{}/{id}", self.region))
+            .await?;
+        let mut report = serde_json::from_value::<Game>(data.clone())?.validate(team, id)?;
+        // A missing event timeline never prevents importing a valid scoreboard.
+        report.observation = observations::premier(data, team, id);
+        Ok(report)
     }
 }
 
@@ -306,6 +338,7 @@ impl Game {
             return Err(SyncError::Format);
         }
         Ok(Report {
+            observation: None,
             id,
             team,
             opponent: opponent.name,

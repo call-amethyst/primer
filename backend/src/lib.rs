@@ -12,6 +12,7 @@ mod attendance;
 mod comments;
 mod compositions;
 mod crud;
+mod history;
 
 use crate::{auth::service::AuthService, ranking::rankings::RankingRepository};
 use sqlx::PgPool;

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO premier_links(user_id,puuid) SELECT id,$2 FROM users WHERE id=$1 AND enabled\n        ON CONFLICT(user_id) DO UPDATE SET puuid=excluded.puuid WHERE premier_links.puuid=excluded.puuid RETURNING user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "premier_links",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "be9cc82cc6cb1acf1db075f28e784c7fc1a7bc0dcabb469cd0a4bdfd7938169c"
+}
