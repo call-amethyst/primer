@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO observed_games(riot_id,match_id,map,played_at,red_ours) VALUES($1,$2,'BIND',now(),true)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8107b03a19eb474ae9566d1c63f23e41b993958cbe7de8e64232d8a4bd39d75a"
+}
