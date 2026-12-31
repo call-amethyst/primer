@@ -52,7 +52,7 @@ export class Login {
       await this.api.login(this.riot.trim(), this.password);
       this.password = '';
       const next = this.route.snapshot.queryParamMap.get('next') ?? '';
-      const allowed = ['/team', '/rankings', '/matches', '/schedule', '/compositions'].includes(next) ||
+      const allowed = ['/history', '/team', '/rankings', '/matches', '/schedule', '/compositions'].includes(next) ||
         /^\/(?:schedule|compositions)\?event=[a-f0-9-]{36}$/i.test(next);
       await this.router.navigateByUrl(allowed ? next : '/matches');
     } catch (e) {
