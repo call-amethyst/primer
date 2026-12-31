@@ -1,3 +1,4 @@
+mod learning;
 mod model;
 mod plan;
 mod repository;
@@ -171,9 +172,16 @@ async fn generate(
     let ratings = repository::ratings(&state.pool, map).await?;
     let pairs = repository::pairs(&state.pool, map).await?;
     let games = repository::games(&state.pool, map).await?;
+    let ranked = if plan.request().strategy.auto_tune {
+        learning::samples(&state.pool, map).await?
+    } else {
+        Vec::new()
+    };
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        Json(solver::generate(&plan, &choices, &ratings, &pairs, &games))
+        Json(solver::generate(
+            &plan, &choices, &ratings, &pairs, &games, &ranked,
+        ))
     })
     .await
     .map_err(|_| Error::Internal)

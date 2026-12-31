@@ -14,7 +14,7 @@ fn generate(
     games: &[super::tuning::Game],
 ) -> super::model::Suggestions {
     let plan = Plan::try_from(request.clone()).expect("valid fixture");
-    solver::generate(&plan, choices, ratings, pairs, games)
+    solver::generate(&plan, choices, ratings, pairs, games, &[])
 }
 
 #[test]
@@ -53,6 +53,8 @@ fn fixture() -> (Request, Vec<Choice>) {
         rank: Some(Rank::Main),
         games: 0,
         experience: 50,
+        competitive_games: 0,
+        history_delta: 0,
     });
     let players = choices
         .iter()
@@ -593,4 +595,32 @@ fn tactical_jobs_break_ties_without_counting_duplicate_information() {
     let best = result.results.first().expect("result");
     assert!(best.picks.iter().any(|p| p.agent == Agent::Viper));
     assert_eq!(super::tactical::coverage(&best.picks), 3);
+}
+
+#[test]
+fn round_evidence_is_bounded_by_experience_and_cannot_override_locks() {
+    let (mut req, mut choices) = fixture();
+    for player in &mut req.players {
+        player.lock = choices
+            .iter()
+            .find(|c| c.user_id == player.user_id)
+            .map(|c| c.agent);
+    }
+    for choice in &mut choices {
+        choice.history_delta = 12;
+    }
+    let run = |request: &Request| {
+        generate(request, &choices, &[], &solver::Pairs::new(), &[])
+            .results
+            .into_iter()
+            .next()
+            .expect("locked lineup")
+    };
+    req.strategy.auto_tune = true;
+    let adjusted = run(&req);
+    assert_eq!(adjusted.experience, 62);
+    req.strategy.auto_tune = false;
+    let manual = run(&req);
+    assert_eq!(manual.experience, 50);
+    assert!(manual.picks.iter().all(|c| c.history_delta == 0));
 }
