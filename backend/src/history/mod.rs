@@ -5,10 +5,10 @@ mod worker;
 use crate::{premier::SyncError, valorant::Map};
 pub use api::router;
 use chrono::{DateTime, Utc};
+pub use repository::insert;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
-pub use repository::insert;
 pub use worker::run;
 
 pub struct Game {
