@@ -42,6 +42,19 @@ describe('Manual matches', () => {
     return { fixture, api, el, page: fixture.componentInstance };
   }
 
+  it('attaches the selected round to new comments and filters the thread', async () => {
+    const {page,api} = await setup();
+    const round = {number: 7, won: true, red_ours: false, site: 'A', outcome: 'Elimination', events: []};
+    page.rounds.set([round]);
+    page.round.set(round);
+    const item = {id, user_id: 'p', created_at: '', content: 'Save'};
+    page.comments.set([{...item, round_number:null},{...item, round_number:7}]);
+    expect(page.visible()).toHaveLength(1);
+    page.content = 'Retake';
+    await page.post(page.current()!);
+    expect(api.call).toHaveBeenCalledWith('/matches/' + id + '/comments','POST',{content:'Retake',round_number:7});
+  });
+
   it('filters by Act, season and all history without losing a linked match', async () => {
     const {fixture, page, el} = await setup(true, '22222222-2222-4222-8222-222222222222');
     const select = el.querySelector<HTMLSelectElement>('.season select')!;

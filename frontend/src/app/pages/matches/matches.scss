@@ -92,3 +92,17 @@ thead { color: var(--muted); font-size: .85rem; }
   td, th { padding: .35rem .2rem; font-size: .82rem; }
 }
 .season select { text-overflow: ellipsis; font-size: .92rem; }
+
+.rounds {
+  display: flex;
+  gap: .45rem;
+  flex-wrap: wrap;
+  button {
+    min-height: 2.5rem;
+    padding: .5rem .72rem;
+    border-bottom: .2rem solid #e97879;
+    &.victory { border-bottom-color: #31c6a9; }
+    &[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: 1px; }
+  }
+  button:first-child { border-bottom-color: transparent; }
+}

@@ -32,7 +32,15 @@ interface Game extends Draft {
   duration_ms: number | null;
   scoreboard: Score[];
 }
-interface Comment { id: string; user_id: string; content: string; created_at: string }
+interface Round {
+  number: number;
+  won: boolean;
+  outcome: string;
+  site: string | null;
+  red_ours: boolean;
+  events: {ms: number; red: boolean; killer: string; victim: string; weapon: string | null}[];
+}
+interface Comment { round_number: number | null; id: string; user_id: string; content: string; created_at: string }
 
 @Component({
   selector: 'app-matches',
@@ -99,6 +107,12 @@ export class Matches {
   maps = signal<string[]>([]);
   current = signal<Game | null>(null);
   comments = signal<Comment[]>([]);
+  rounds = signal<Round[]>([]);
+  round = signal<Round | null>(null);
+  visible = computed(() => {
+    const current = this.round();
+    return current ? this.comments().filter(c => c.round_number === current.number) : this.comments();
+  });
   draft = signal<Draft | null>(null);
   busy = signal(false);
   error = signal('');
@@ -160,6 +174,10 @@ export class Matches {
       const act = this.acts.find(a => a.start <= time && time < a.end);
       this.period.set(act ? actKey(act) : 'other');
     }
+    const rounds = game.rounds_for == null ? [] : await this.api.call<Round[]>('/matches/' + id + '/rounds');
+    const before = this.current()?.id === game.id ? this.round()?.number : null;
+    this.rounds.set(rounds);
+    this.round.set(rounds.find(r => r.number === before) ?? null);
     this.current.set(game);
     this.comments.set(thread);
     this.draft.set(null);
@@ -235,7 +253,7 @@ export class Matches {
     return this.run(async () => {
       const id = this.commentId;
       await this.api.call('/matches/' + game.id + '/comments' + (id ? '/' + id : ''),
-        id ? 'PATCH' : 'POST', { content: this.content.trim() });
+        id ? 'PATCH' : 'POST', { content: this.content.trim(), round_number: id ? undefined : this.round()?.number });
       this.compose();
       await this.select(game.id);
     });

@@ -244,7 +244,9 @@
         @if (output(); as data) {
           @if (settings.auto_tune && data.tuning; as tuning) {
             <details><summary>Teamdaten und Modell</summary>
-              <small>{{ data.estimator ? "Trainiertes Modell · " + data.estimator : "Kein freigegebenes Modell für diese Map" }}</small>
+              <small>Ranked · {{ tuning.ranked_samples }} Spiele auf dieser Map · {{ tuning.ranked_validated ? "Map-Modell aktiv" : "Keine zusätzliche Gewichtung der Fähigkeiten" }}</small>
+              <small>Ab 40 Spielen muss das Modell auf dem neuesten Fünftel besser abschneiden als eine neutrale Prognose. Der persönliche Erfahrungswert wird separat angepasst.</small>
+              @if (data.estimator) { <small>Zusätzliches Offline-Modell · {{ data.estimator }}</small> }
               <strong>Teamdaten · {{ map }} · Siege {{ tuning.wins }} · Niederlagen {{ tuning.losses }}</strong>
               <div class="hub-row">
                 @for (change of tuning.changes; track change.skill) {
@@ -271,7 +273,10 @@
                     <ng-container [ngTemplateOutlet]="portrait" [ngTemplateOutletContext]="{ $implicit:p }" />
                     <small>{{ labels[profile.agent_roles[p.agent]] }} @if (job(p.agent); as role) { · {{ role }} }</small>
                     @if (locks[p.user_id] === p.agent) { <strong>Fixiert</strong> }
-                    <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Spiele</small>
+                    <small>{{ p.rank ? ranks[p.rank] : 'Unbewertet' }} · {{ p.games }} Teamspiele</small>
+                    @if (p.competitive_games || p.history_delta) {
+                      <small>{{ p.competitive_games }} Ranked · Erfahrung {{ p.history_delta > 0 ? "+" : "" }}{{ p.history_delta }} inkl. Map-Trend</small>
+                    }
                   </div>
                 }
               </div>

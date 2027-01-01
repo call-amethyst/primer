@@ -18,12 +18,12 @@ interface Game { id: string; map: string; opponent: string | null; played_at: st
 interface Pick { user_id: string; agent: string }
 interface Saved { id: string; name: string; map: string; event_id: string | null; picks: Pick[] }
 interface Lineup {
-  picks: (Pick & {rank: string | null; games: number})[];
+  picks: (Pick & {rank: string | null; games: number; competitive_games: number; history_delta: number})[];
   score: number; comfort: number; coverage: number; experience: number; familiarity: number;
   model_points: number | null; performance: number; bonus: number; evidence: Evidence[];
   breakdown: {skill: string; total: number; target: number}[];
 }
-interface Tuning { wins: number; losses: number; changes: {skill:string; percent:number}[] }
+interface Tuning { ranked_samples: number; ranked_validated: boolean; wins: number; losses: number; changes: {skill:string; percent:number}[] }
 interface Output { estimator: "logistic" | "mlp" | null; tuning: Tuning; results: Lineup[]; missing: string[] }
 
 @Component({
