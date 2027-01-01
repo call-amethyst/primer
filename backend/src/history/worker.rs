@@ -349,6 +349,7 @@ mod tests {
             let another = self.game(self.id, None).await?;
             Ok(super::super::Batch {
                 count: 2,
+                ids: vec![self.id, self.second],
                 games: vec![(self.id, game), (self.second, another)],
             })
         }

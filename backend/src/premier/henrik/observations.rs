@@ -18,12 +18,15 @@ struct Report {
     kills: Vec<Value>,
 }
 
-fn competitive_report(data: Value, id: Uuid) -> Result<Game, SyncError> {
-    if !data
+fn is_competitive(data: &Value) -> bool {
+    data
         .pointer("/metadata/queue/id")
         .and_then(Value::as_str)
         .is_some_and(|s| s.eq_ignore_ascii_case("competitive"))
-    {
+}
+
+fn competitive_report(data: Value, id: Uuid) -> Result<Game, SyncError> {
+    if !is_competitive(&data) {
         return Err(SyncError::Excluded);
     }
     serde_json::from_value::<Report>(data)?.validate(id, None)
@@ -31,10 +34,23 @@ fn competitive_report(data: Value, id: Uuid) -> Result<Game, SyncError> {
 
 fn page(rows: Vec<Value>, account: Uuid) -> Batch {
     let count = rows.len();
+    let mut ids = Vec::new();
     let games = rows
         .into_iter()
         .filter_map(|row| {
-            let id = row.pointer("/metadata/match_id")?.as_str()?.parse().ok()?;
+            let id: Uuid = row.pointer("/metadata/match_id")?.as_str()?.parse().ok()?;
+            let belongs = row.get("players")?.as_array()?.iter().any(|player| {
+                player
+                    .get("puuid")
+                    .and_then(Value::as_str)
+                    .and_then(|s| s.parse::<Uuid>().ok())
+                    == Some(account)
+            });
+            if id.is_nil() || !is_competitive(&row) || !belongs {
+                return None;
+            }
+            // Even a summary can discover a job. The detail path checks membership again.
+            ids.push(id);
             // A summary without the kill timeline must fall back to individual detail.
             row.get("kills")?.as_array()?;
             let game = competitive_report(row, id).ok()?;
@@ -44,7 +60,7 @@ fn page(rows: Vec<Value>, account: Uuid) -> Batch {
                 .then_some((id, game))
         })
         .collect();
-    Batch { count, games }
+    Batch { count, ids, games }
 }
 
 impl Provider for Henrik {
@@ -299,7 +315,14 @@ mod tests {
         let batch = page(vec![json!({}), wrong_queue, data.clone()], a);
         assert_eq!(batch.count, 3);
         assert_eq!(batch.games.len(), 1);
-        assert!(page(vec![data.clone()], Uuid::new_v4()).games.is_empty());
+        assert_eq!(batch.ids, [id]);
+        let mut summary = data.clone();
+        summary.as_object_mut().expect("object").remove("kills");
+        let sparse = page(vec![summary], a);
+        assert_eq!(sparse.ids, [id]);
+        assert!(sparse.games.is_empty());
+        let unrelated = page(vec![data.clone()], Uuid::new_v4());
+        assert!(unrelated.games.is_empty() && unrelated.ids.is_empty());
         let game = parse(&data).expect("fixture");
         let events =
             serde_json::to_string(&game.rounds.first().expect("round").events).expect("events");
