@@ -68,7 +68,7 @@ impl Provider for Henrik {
             .map(|a| a.puuid)
     }
 
-    async fn competitive(&self, account: Uuid, page: i16) -> Result<Vec<Uuid>, SyncError> {
+    async fn competitive(&self, account: Uuid, page: i32) -> Result<Vec<Uuid>, SyncError> {
         let rows = self
             .get::<Vec<Value>>(&format!(
                 "v1/by-puuid/stored-matches/{}/{account}?mode=competitive&size=20&page={page}",

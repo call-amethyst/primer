@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE history_sources SET\n                     page=CASE WHEN $2 THEN page ELSE coalesce($3,1) END,\n                     next_poll=CASE WHEN $2 THEN next_poll WHEN $3 IS NULL\n                         THEN now()+interval '1 hour' ELSE now()+interval '2 seconds' END,\n                     archive_page=CASE WHEN $2 THEN $3 ELSE archive_page END,\n                     archive_head=CASE WHEN $2 THEN $4 ELSE archive_head END,\n                     archive_at=CASE WHEN NOT $2 THEN archive_at WHEN $3 IS NOT NULL\n                         THEN now()+interval '2 seconds' END,\n                     last_poll=now(),problem=null WHERE user_id=$1\n                     AND (CASE WHEN $2 THEN archive_page ELSE page END)=$5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Int4",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6cad5182ac70506a431ecf5d366974a70477bf24e03592ccd2ed0ce290f40f1f"
+}

@@ -34,29 +34,55 @@ async fn tick(
 async fn discover(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError> {
     // Discover one page per turn. Polling rotates between members and cannot starve downloads.
     let source = sqlx::query!(
-        "SELECT s.user_id,l.puuid,s.page FROM history_sources s
+        r#"SELECT s.user_id,l.puuid,
+        CASE WHEN next_poll<=now() THEN page ELSE archive_page END AS "page!",
+        (next_poll>now()) AS "archive!", archive_head FROM history_sources s
         JOIN premier_links l USING(user_id) JOIN users u ON u.id=s.user_id AND u.enabled
-        WHERE next_poll<=now() ORDER BY next_poll,user_id LIMIT 1"
+        WHERE least(next_poll,archive_at)<=now()
+        ORDER BY least(next_poll,archive_at),user_id LIMIT 1"#
     )
     .fetch_optional(pool)
     .await?;
     if let Some(s) = &source {
-        match provider.competitive(s.puuid, s.page).await {
+        let result = provider.competitive(s.puuid, s.page).await.and_then(|ids| {
+            if s.archive && s.archive_head.is_some() && ids.first() == s.archive_head.as_ref() {
+                Err(SyncError::Format)
+            } else {
+                Ok(ids)
+            }
+        });
+        match result {
             Ok(ids) => {
                 let mut tx = pool.begin().await?;
                 let added=sqlx::query!("INSERT INTO history_queue(riot_id,user_id)
                     SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2
                     AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)
                     ON CONFLICT DO NOTHING",&ids,s.user_id).execute(&mut *tx).await?.rows_affected();
-                let more = ids.len() >= 20 && added > 0 && s.page < 10;
-                sqlx::query!("UPDATE history_sources SET page=CASE WHEN $2 THEN page+1 ELSE 1 END,
-                    next_poll=now()+CASE WHEN $2 THEN interval '2 seconds' ELSE interval '1 hour' END,
-                    last_poll=now(),problem=null WHERE user_id=$1",s.user_id,more).execute(&mut *tx).await?;
+                let next = next_page(s.page, ids.len(), s.archive, added);
+                sqlx::query!(
+                    "UPDATE history_sources SET
+                     page=CASE WHEN $2 THEN page ELSE coalesce($3,1) END,
+                     next_poll=CASE WHEN $2 THEN next_poll WHEN $3 IS NULL
+                         THEN now()+interval '1 hour' ELSE now()+interval '2 seconds' END,
+                     archive_page=CASE WHEN $2 THEN $3 ELSE archive_page END,
+                     archive_head=CASE WHEN $2 THEN $4 ELSE archive_head END,
+                     archive_at=CASE WHEN NOT $2 THEN archive_at WHEN $3 IS NOT NULL
+                         THEN now()+interval '2 seconds' END,
+                     last_poll=now(),problem=null WHERE user_id=$1
+                     AND (CASE WHEN $2 THEN archive_page ELSE page END)=$5",
+                    s.user_id,
+                    s.archive,
+                    next,
+                    ids.first().copied(),
+                    s.page
+                )
+                .execute(&mut *tx)
+                .await?;
                 tx.commit().await?;
             }
             Err(error @ SyncError::Http(429)) => return Err(error),
             Err(error) => {
-                sqlx::query!("UPDATE history_sources SET next_poll=now()+interval '15 minutes',problem=$2 WHERE user_id=$1",s.user_id,error.to_string()).execute(pool).await?;
+                sqlx::query!("UPDATE history_sources SET next_poll=CASE WHEN $3 THEN next_poll ELSE now()+interval '15 minutes' END,archive_at=CASE WHEN $3 THEN now()+interval '15 minutes' ELSE archive_at END,problem=$2 WHERE user_id=$1 AND (NOT $3 OR archive_page IS NOT NULL)",s.user_id,error.to_string(),s.archive).execute(pool).await?;
                 if matches!(error, SyncError::Http(401)) {
                     return Err(error);
                 }
@@ -64,6 +90,15 @@ async fn discover(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncE
         }
     }
     Ok(source.is_some())
+}
+
+// A known page is a boundary only for hourly polls. A backfill may have gaps.
+const fn next_page(page: i32, count: usize, archive: bool, added: u64) -> Option<i32> {
+    if count >= 20 && (archive || added > 0) {
+        page.checked_add(1)
+    } else {
+        None
+    }
 }
 
 const fn retry_minutes(error: &SyncError) -> Option<i32> {
@@ -237,6 +272,15 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
+    fn only_recent_polls_stop_at_a_full_known_page() {
+        assert_eq!(next_page(10, 20, true, 0), Some(11));
+        assert_eq!(next_page(11, 20, false, 0), None);
+        assert_eq!(next_page(11, 20, false, 2), Some(12));
+        assert_eq!(next_page(12, 3, true, 3), None);
+        assert_eq!(next_page(12, 0, true, 0), None);
+    }
+
+    #[test]
     fn separate_global_throttling_from_report_retries() {
         assert_eq!(retry_minutes(&SyncError::Http(429)), None);
         assert_eq!(retry_minutes(&SyncError::Http(401)), None);
@@ -268,7 +312,7 @@ mod tests {
         async fn resolve(&self, _: &str, _: &str) -> Result<Uuid, SyncError> {
             Ok(self.account)
         }
-        async fn competitive(&self, _: Uuid, _: i16) -> Result<Vec<Uuid>, SyncError> {
+        async fn competitive(&self, _: Uuid, _: i32) -> Result<Vec<Uuid>, SyncError> {
             if self.fail_discovery {
                 return Err(SyncError::Http(404));
             }
