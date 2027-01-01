@@ -1,5 +1,5 @@
 use super::{Game as Wire, Henrik, SyncError, TeamColor};
-use crate::history::{Elimination, Game, Player, Provider, Round};
+use crate::history::{Batch, Elimination, Game, Player, Provider, Round};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -18,7 +18,45 @@ struct Report {
     kills: Vec<Value>,
 }
 
+fn competitive_report(data: Value, id: Uuid) -> Result<Game, SyncError> {
+    if !data
+        .pointer("/metadata/queue/id")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.eq_ignore_ascii_case("competitive"))
+    {
+        return Err(SyncError::Excluded);
+    }
+    serde_json::from_value::<Report>(data)?.validate(id, None)
+}
+
+fn page(rows: Vec<Value>, account: Uuid) -> Batch {
+    let count = rows.len();
+    let games = rows
+        .into_iter()
+        .filter_map(|row| {
+            let id = row.pointer("/metadata/match_id")?.as_str()?.parse().ok()?;
+            // A summary without the kill timeline must fall back to individual detail.
+            row.get("kills")?.as_array()?;
+            let game = competitive_report(row, id).ok()?;
+            game.players
+                .iter()
+                .any(|p| p.account == account)
+                .then_some((id, game))
+        })
+        .collect();
+    Batch { count, games }
+}
+
 impl Provider for Henrik {
+    async fn batch(&self, account: Uuid, start: usize) -> Result<Batch, SyncError> {
+        self.get::<Vec<Value>>(&format!(
+            "v4/by-puuid/matches/{}/pc/{account}?mode=competitive&size=10&start={start}",
+            self.region
+        ))
+        .await
+        .map(|rows| page(rows, account))
+    }
+
     async fn resolve(&self, name: &str, tag: &str) -> Result<Uuid, SyncError> {
         let mut url =
             reqwest::Url::parse("https://api.henrikdev.xyz/").map_err(|_| SyncError::Format)?;
@@ -56,13 +94,8 @@ impl Provider for Henrik {
         let data = self
             .get::<Value>(&format!("v4/match/{}/{id}", self.region))
             .await?;
-        if team.is_none()
-            && !data
-                .pointer("/metadata/queue/id")
-                .and_then(Value::as_str)
-                .is_some_and(|s| s.eq_ignore_ascii_case("competitive"))
-        {
-            return Err(SyncError::Excluded);
+        if team.is_none() {
+            return competitive_report(data, id);
         }
         serde_json::from_value::<Report>(data)?.validate(id, team)
     }
@@ -259,6 +292,14 @@ mod tests {
           "kills":[{"round":0,"time_in_round_in_ms":3456,"killer":{"puuid":a},"victim":{"puuid":b}}]
         });
         let parse = |v: &Value| serde_json::from_value::<Report>(v.clone())?.validate(id, None);
+        let mut wrong_queue = data.clone();
+        *wrong_queue
+            .pointer_mut("/metadata/queue/id")
+            .expect("queue") = json!("unrated");
+        let batch = page(vec![json!({}), wrong_queue, data.clone()], a);
+        assert_eq!(batch.count, 3);
+        assert_eq!(batch.games.len(), 1);
+        assert!(page(vec![data.clone()], Uuid::new_v4()).games.is_empty());
         let game = parse(&data).expect("fixture");
         let events =
             serde_json::to_string(&game.rounds.first().expect("round").events).expect("events");

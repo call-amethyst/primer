@@ -4,8 +4,9 @@ use std::time::Duration;
 use uuid::Uuid;
 
 pub async fn run(pool: &PgPool, provider: &impl Provider) {
+    let mut scans = Scans::default();
     loop {
-        let delay = match tick(pool, provider).await {
+        let delay = match tick(pool, provider, &mut scans).await {
             Ok(true) | Err(SyncError::Http(429)) => continue,
             Ok(false) => 10,
             Err(error) => {
@@ -21,7 +22,11 @@ pub async fn run(pool: &PgPool, provider: &impl Provider) {
     }
 }
 
-async fn tick(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError> {
+async fn tick(
+    pool: &PgPool,
+    provider: &impl Provider,
+    scans: &mut Scans,
+) -> Result<bool, SyncError> {
     // Discover one page per turn. Polling rotates between members and cannot starve downloads.
     let source = sqlx::query!(
         "SELECT s.user_id,l.puuid,s.page FROM history_sources s
@@ -61,8 +66,12 @@ async fn tick(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError
     .fetch_optional(pool)
     .await?;
     let Some(job) = job else {
+        scans.0.clear();
         return Ok(source.is_some());
     };
+    if job.match_id.is_none() && scans.fill(pool, provider).await? {
+        return Ok(true);
+    }
     let result = match provider.game(job.id, job.team).await {
         Ok(game) => store(pool, job.id, job.match_id, game).await,
         Err(e) => Err(e),
@@ -82,6 +91,72 @@ async fn tick(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError
         }
     }
     Ok(true)
+}
+
+// A scan is only a shortcut over durable jobs. A restart may revisit a page,
+// but only IDs still pending for this account are eligible for insertion.
+#[derive(Default)]
+struct Scans(std::collections::BTreeMap<Uuid, usize>);
+
+impl Scans {
+    async fn fill(&mut self, pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError> {
+        use std::collections::{BTreeMap, HashSet};
+
+        let rows = sqlx::query!(
+            r#"SELECT l.puuid AS "account!", q.riot_id AS "id!"
+        FROM history_queue q JOIN premier_links l USING(user_id)
+        JOIN users u ON u.id=q.user_id AND u.enabled
+        LEFT JOIN history_retries r USING(riot_id)
+        WHERE retry_at IS NULL OR retry_at<=now()
+        ORDER BY l.puuid"#
+        )
+        .fetch_all(pool)
+        .await?;
+        let mut pending = BTreeMap::<Uuid, HashSet<Uuid>>::new();
+        for row in rows {
+            pending.entry(row.account).or_default().insert(row.id);
+        }
+        self.0.retain(|account, _| pending.contains_key(account));
+        let Some((account, mut ids)) = pending
+            .into_iter()
+            .filter(|(account, ids)| {
+                ids.len() >= 4 && self.0.get(account).copied().unwrap_or(0) < 200
+            })
+            .max_by_key(|(_, ids)| ids.len())
+        else {
+            return Ok(false);
+        };
+        let start = self.0.entry(account).or_default();
+        let batch = match provider.batch(account, *start).await {
+            Ok(batch) => batch,
+            Err(error @ SyncError::Http(401 | 429)) => return Err(error),
+            Err(error) => {
+                eprintln!("History batch unavailable ({error}), using individual reports");
+                *start = 200;
+                return Ok(false);
+            }
+        };
+        *start = if batch.count == 10 && !batch.games.is_empty() {
+            start.saturating_add(batch.count)
+        } else {
+            200
+        };
+        let mut imported = 0_usize;
+        for (id, game) in batch.games {
+            if ids.remove(&id) {
+                match store(pool, id, None, game).await {
+                    Ok(()) => imported = imported.saturating_add(1),
+                    Err(SyncError::Excluded) => (),
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        eprintln!(
+            "History batch: {imported} imported from {} reports",
+            batch.count
+        );
+        Ok(imported > 0)
+    }
 }
 
 async fn store(
@@ -137,6 +212,7 @@ mod tests {
 
     struct Fake {
         id: Uuid,
+        second: Uuid,
         account: Uuid,
         calls: AtomicUsize,
     }
@@ -146,6 +222,14 @@ mod tests {
         reason = "In-memory provider implements the same asynchronous interface as HTTP"
     )]
     impl Provider for Fake {
+        async fn batch(&self, _: Uuid, _: usize) -> Result<super::super::Batch, SyncError> {
+            let game = self.game(self.id, None).await?;
+            let another = self.game(self.id, None).await?;
+            Ok(super::super::Batch {
+                count: 2,
+                games: vec![(self.id, game), (self.second, another)],
+            })
+        }
         async fn resolve(&self, _: &str, _: &str) -> Result<Uuid, SyncError> {
             Ok(self.account)
         }
@@ -185,12 +269,11 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
-    async fn sync_is_deduplicated_and_keeps_ranked_out_of_team_matches(
-        pool: PgPool,
-    ) -> Result<(), SyncError> {
+    async fn resume_import_from_an_existing_queue(pool: PgPool) -> Result<(), SyncError> {
         let provider = Fake {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
+            second: Uuid::new_v4(),
             calls: AtomicUsize::new(0),
         };
         let user = Uuid::new_v4();
@@ -202,15 +285,63 @@ mod tests {
         )
         .execute(&pool)
         .await?;
-        assert!(!tick(&pool, &provider).await?);
         sqlx::query!("INSERT INTO history_sources(user_id) VALUES($1)", user)
             .execute(&pool)
             .await?;
-        assert!(tick(&pool, &provider).await?);
+        let ids = vec![provider.id, provider.second, Uuid::new_v4(), Uuid::new_v4()];
+        sqlx::query!("INSERT INTO history_queue(riot_id,user_id)
+                    SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2
+                    AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)
+                    ON CONFLICT DO NOTHING",&ids,user).execute(&pool).await?;
+        assert!(Scans::default().fill(&pool, &provider).await?);
+        assert!(!Scans::default().fill(&pool, &provider).await?);
+        let pending = sqlx::query!(
+            r#"SELECT l.puuid AS "account!", q.riot_id AS "id!"
+        FROM history_queue q JOIN premier_links l USING(user_id)
+        JOIN users u ON u.id=q.user_id AND u.enabled
+        LEFT JOIN history_retries r USING(riot_id)
+        WHERE retry_at IS NULL OR retry_at<=now()
+        ORDER BY l.puuid"#
+        )
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(pending.len(), 2);
+        assert!(
+            pending
+                .iter()
+                .all(|row| ![provider.id, provider.second].contains(&row.id))
+        );
+        Ok(())
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn sync_is_deduplicated_and_keeps_ranked_out_of_team_matches(
+        pool: PgPool,
+    ) -> Result<(), SyncError> {
+        let provider = Fake {
+            id: Uuid::new_v4(),
+            account: Uuid::new_v4(),
+            second: Uuid::new_v4(),
+            calls: AtomicUsize::new(0),
+        };
+        let user = Uuid::new_v4();
+        sqlx::query!("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled) VALUES($1,'A','AAA#tag','fixture',ARRAY['player'],true)",user).execute(&pool).await?;
+        sqlx::query!(
+            "INSERT INTO premier_links(user_id,puuid) VALUES($1,$2)",
+            user,
+            provider.account
+        )
+        .execute(&pool)
+        .await?;
+        assert!(!tick(&pool, &provider, &mut Scans::default()).await?);
+        sqlx::query!("INSERT INTO history_sources(user_id) VALUES($1)", user)
+            .execute(&pool)
+            .await?;
+        assert!(tick(&pool, &provider, &mut Scans::default()).await?);
         sqlx::query!("UPDATE history_sources SET next_poll=now()")
             .execute(&pool)
             .await?;
-        tick(&pool, &provider).await?;
+        tick(&pool, &provider, &mut Scans::default()).await?;
         assert_eq!(provider.calls.load(Ordering::Relaxed), 1);
         let row=sqlx::query!(r#"SELECT won AS "won!",total AS "total!",(SELECT count(*) FROM matches) AS "team!" FROM history_evidence WHERE user_id=$1"#,user).fetch_one(&pool).await?;
         assert_eq!((row.won, row.total, row.team), (13, 20, 0));
