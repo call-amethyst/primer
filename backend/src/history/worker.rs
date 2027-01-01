@@ -337,7 +337,7 @@ mod tests {
         assert!(
             pending
                 .iter()
-                .all(|row| row.id != provider.id && row.id != provider.second)
+                .all(|row| ![provider.id, provider.second].contains(&row.id))
         );
         Ok(())
     }
