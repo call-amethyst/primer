@@ -27,6 +27,11 @@ async fn tick(
     provider: &impl Provider,
     scans: &mut Scans,
 ) -> Result<bool, SyncError> {
+    let polled = discover(pool, provider).await?;
+    drain(pool, provider, scans, polled).await
+}
+
+async fn discover(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError> {
     // Discover one page per turn. Polling rotates between members and cannot starve downloads.
     let source = sqlx::query!(
         "SELECT s.user_id,l.puuid,s.page FROM history_sources s
@@ -52,10 +57,30 @@ async fn tick(
             Err(error @ SyncError::Http(429)) => return Err(error),
             Err(error) => {
                 sqlx::query!("UPDATE history_sources SET next_poll=now()+interval '15 minutes',problem=$2 WHERE user_id=$1",s.user_id,error.to_string()).execute(pool).await?;
-                return Err(error);
+                if matches!(error, SyncError::Http(401)) {
+                    return Err(error);
+                }
             }
         }
     }
+    Ok(source.is_some())
+}
+
+const fn retry_minutes(error: &SyncError) -> Option<i32> {
+    match error {
+        // Authentication and rate limiting affect all jobs. Keep the current one ready.
+        SyncError::Http(401 | 429) | SyncError::Database(_) => None,
+        SyncError::Transport(_) | SyncError::Http(408 | 500..=599) => Some(2),
+        _ => Some(360),
+    }
+}
+
+async fn drain(
+    pool: &PgPool,
+    provider: &impl Provider,
+    scans: &mut Scans,
+    polled: bool,
+) -> Result<bool, SyncError> {
     let job = sqlx::query!(
         r#"SELECT j.riot_id AS "id!",j.match_id AS "match_id?",j.team AS "team?"
         FROM history_jobs j LEFT JOIN history_retries r USING(riot_id)
@@ -67,7 +92,7 @@ async fn tick(
     .await?;
     let Some(job) = job else {
         scans.0.clear();
-        return Ok(source.is_some());
+        return Ok(polled);
     };
     if job.match_id.is_none() && scans.fill(pool, provider).await? {
         return Ok(true);
@@ -77,18 +102,19 @@ async fn tick(
         Err(e) => Err(e),
     };
     if let Err(error) = result {
-        // The shared HTTP gate already respects Retry-After. Leave this job ready.
-        if matches!(error, SyncError::Http(429)) {
+        let Some(minutes) = retry_minutes(&error) else {
             return Err(error);
-        }
-        sqlx::query!("INSERT INTO history_retries(riot_id,retry_at,problem) VALUES ($1,now()+interval '6 hours',$2)
-            ON CONFLICT(riot_id) DO UPDATE SET retry_at=excluded.retry_at,problem=excluded.problem",job.id,error.to_string()).execute(pool).await?;
-        if !matches!(
-            error,
-            SyncError::Format | SyncError::Decode(_) | SyncError::Excluded | SyncError::Http(404)
-        ) {
-            return Err(error);
-        }
+        };
+        sqlx::query!(
+            "INSERT INTO history_retries(riot_id,retry_at,problem)
+        VALUES ($1,now()+make_interval(mins => $3::int),$2)
+        ON CONFLICT(riot_id) DO UPDATE SET retry_at=excluded.retry_at,problem=excluded.problem",
+            job.id,
+            error.to_string(),
+            minutes
+        )
+        .execute(pool)
+        .await?;
     }
     Ok(true)
 }
@@ -210,9 +236,18 @@ mod tests {
     use chrono::Utc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    #[test]
+    fn separate_global_throttling_from_report_retries() {
+        assert_eq!(retry_minutes(&SyncError::Http(429)), None);
+        assert_eq!(retry_minutes(&SyncError::Http(401)), None);
+        assert_eq!(retry_minutes(&SyncError::Http(503)), Some(2));
+        assert_eq!(retry_minutes(&SyncError::Format), Some(360));
+    }
+
     struct Fake {
         id: Uuid,
         second: Uuid,
+        fail_discovery: bool,
         account: Uuid,
         calls: AtomicUsize,
     }
@@ -234,6 +269,9 @@ mod tests {
             Ok(self.account)
         }
         async fn competitive(&self, _: Uuid, _: i16) -> Result<Vec<Uuid>, SyncError> {
+            if self.fail_discovery {
+                return Err(SyncError::Http(404));
+            }
             Ok(vec![self.id, self.id])
         }
         async fn game(&self, id: Uuid, _: Option<Uuid>) -> Result<Game, SyncError> {
@@ -274,6 +312,7 @@ mod tests {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
             second: Uuid::new_v4(),
+            fail_discovery: false,
             calls: AtomicUsize::new(0),
         };
         let user = Uuid::new_v4();
@@ -322,6 +361,7 @@ mod tests {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
             second: Uuid::new_v4(),
+            fail_discovery: false,
             calls: AtomicUsize::new(0),
         };
         let user = Uuid::new_v4();
@@ -337,7 +377,16 @@ mod tests {
         sqlx::query!("INSERT INTO history_sources(user_id) VALUES($1)", user)
             .execute(&pool)
             .await?;
+        // Discovery fails for this source, but previously queued reports still run.
+        let ids = vec![provider.id];
+        sqlx::query!("INSERT INTO history_queue(riot_id,user_id)
+                    SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2
+                    AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)
+                    ON CONFLICT DO NOTHING",&ids,user).execute(&pool).await?;
+        let mut provider = provider;
+        provider.fail_discovery = true;
         assert!(tick(&pool, &provider, &mut Scans::default()).await?);
+        provider.fail_discovery = false;
         sqlx::query!("UPDATE history_sources SET next_poll=now()")
             .execute(&pool)
             .await?;
