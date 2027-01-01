@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO history_sources(user_id,archive_page,next_poll)\n             VALUES ($1,10,now()+interval '1 hour')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "05ffced7ffbbfdbaa7564668c8d02a364ede402b8fc1e1b99730751b8452d2e9"
+}

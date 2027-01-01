@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE history_sources SET archive_at=now() RETURNING page,archive_page",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "page",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "page"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "archive_page",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "archive_page"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "01681eb8f6c60fc37c7e7a5c5ea4a36957612ef1e5ce5f6e0470cb548bd9806d"
+}

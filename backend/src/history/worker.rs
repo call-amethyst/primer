@@ -180,12 +180,13 @@ impl Scan {
     }
 
     fn advance(&mut self, count: usize, first: Option<Uuid>) {
-        *self = match (count, first, self.offset().and_then(|n| n.checked_add(count))) {
-            (10, Some(head), Some(offset))
-                if !matches!(self, Self::Continue { head: prev, .. } if *prev == head) =>
-            {
-                Self::Continue { offset, head }
-            }
+        let next = self.offset().and_then(|n| n.checked_add(count));
+        let previous = match self {
+            Self::Continue { head, .. } => Some(*head),
+            _ => None,
+        };
+        *self = match (count, first, next) {
+            (10, Some(head), Some(offset)) if first != previous => Self::Continue { offset, head },
             _ => Self::Finished,
         };
     }
@@ -354,9 +355,12 @@ mod tests {
         async fn resolve(&self, _: &str, _: &str) -> Result<Uuid, SyncError> {
             Ok(self.account)
         }
-        async fn competitive(&self, _: Uuid, _: i32) -> Result<Vec<Uuid>, SyncError> {
+        async fn competitive(&self, _: Uuid, page: i32) -> Result<Vec<Uuid>, SyncError> {
             if self.fail_discovery {
                 return Err(SyncError::Http(404));
+            }
+            if page == 10 {
+                return Ok((1..=20).map(Uuid::from_u128).collect());
             }
             Ok(vec![self.id, self.id])
         }
@@ -489,6 +493,53 @@ mod tests {
                 .await?
                 .is_none()
         );
+        Ok(())
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn archive_resumes_past_a_known_page_and_finishes(pool: PgPool) -> Result<(), SyncError> {
+        let provider = Fake {
+            id: Uuid::new_v4(),
+            account: Uuid::new_v4(),
+            second: Uuid::new_v4(),
+            fail_discovery: false,
+            calls: AtomicUsize::new(0),
+        };
+        let user = Uuid::new_v4();
+        sqlx::query!("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled) VALUES($1,'A','AAA#tag','fixture',ARRAY['player'],true)",user).execute(&pool).await?;
+        sqlx::query!(
+            "INSERT INTO premier_links(user_id,puuid) VALUES($1,$2)",
+            user,
+            provider.account
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO history_sources(user_id,archive_page,next_poll)
+             VALUES ($1,10,now()+interval '1 hour')",
+            user
+        )
+        .execute(&pool)
+        .await?;
+        let ids = (1..=20).map(Uuid::from_u128).collect::<Vec<_>>();
+        sqlx::query!("INSERT INTO history_queue(riot_id,user_id)
+                    SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2
+                    AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)
+                    ON CONFLICT DO NOTHING",&ids,user).execute(&pool).await?;
+        assert!(discover(&pool, &provider).await?);
+        let cursor =
+            sqlx::query!("UPDATE history_sources SET archive_at=now() RETURNING page,archive_page")
+                .fetch_one(&pool)
+                .await?;
+        assert_eq!((cursor.page, cursor.archive_page), (1, Some(11)));
+        assert!(discover(&pool, &provider).await?);
+        assert!(!discover(&pool, &provider).await?);
+        let row = sqlx::query!(
+            "SELECT archive_page,(SELECT count(*) FROM history_queue) AS jobs FROM history_sources"
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!((row.archive_page, row.jobs), (None, Some(21)));
         Ok(())
     }
 }
