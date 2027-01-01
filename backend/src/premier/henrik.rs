@@ -55,11 +55,31 @@ impl Henrik {
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, SyncError> {
+        // One budget for Premier, account lookups and historical jobs, even across clients.
+        static GATE: tokio::sync::Mutex<Option<tokio::time::Instant>> =
+            tokio::sync::Mutex::const_new(None);
+        let mut gate = GATE.lock().await;
+        if let Some(deadline) = *gate {
+            tokio::time::sleep_until(deadline).await;
+        }
+        // Space starts across all clients, with 10 ms of margin for a rolling 30/minute limit.
+        *gate = tokio::time::Instant::now().checked_add(Duration::from_millis(2010));
         let mut response = self
             .client
             .get(format!("https://api.henrikdev.xyz/valorant/{path}"))
             .send()
             .await?;
+        if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            let delay = response
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(61)
+                .clamp(3, 86_400);
+            *gate = tokio::time::Instant::now().checked_add(Duration::from_secs(delay));
+        }
+        drop(gate);
         if response.status() != StatusCode::OK {
             return Err(SyncError::Http(response.status().as_u16()));
         }
