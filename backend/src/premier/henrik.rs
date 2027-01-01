@@ -85,7 +85,7 @@ impl Henrik {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|s| s.parse::<u64>().ok())
                 .unwrap_or(61)
-                .max(1);
+                .clamp(3, 86_400);
             *gate = tokio::time::Instant::now().checked_add(Duration::from_secs(delay));
         }
         drop(gate);

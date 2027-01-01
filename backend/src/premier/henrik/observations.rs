@@ -35,8 +35,13 @@ fn page(rows: Vec<Value>, account: Uuid) -> Batch {
         .into_iter()
         .filter_map(|row| {
             let id = row.pointer("/metadata/match_id")?.as_str()?.parse().ok()?;
+            // A summary without the kill timeline must fall back to individual detail.
+            row.get("kills")?.as_array()?;
             let game = competitive_report(row, id).ok()?;
-            game.players.iter().any(|p| p.account == account).then_some((id, game))
+            game.players
+                .iter()
+                .any(|p| p.account == account)
+                .then_some((id, game))
         })
         .collect();
     Batch { count, games }
@@ -288,7 +293,9 @@ mod tests {
         });
         let parse = |v: &Value| serde_json::from_value::<Report>(v.clone())?.validate(id, None);
         let mut wrong_queue = data.clone();
-        *wrong_queue.pointer_mut("/metadata/queue/id").expect("queue") = json!("unrated");
+        *wrong_queue
+            .pointer_mut("/metadata/queue/id")
+            .expect("queue") = json!("unrated");
         let batch = page(vec![json!({}), wrong_queue, data.clone()], a);
         assert_eq!(batch.count, 3);
         assert_eq!(batch.games.len(), 1);

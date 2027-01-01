@@ -119,7 +119,9 @@ impl Scans {
         self.0.retain(|account, _| pending.contains_key(account));
         let Some((account, mut ids)) = pending
             .into_iter()
-            .filter(|(account, ids)| ids.len() >= 4 && self.0.get(account).copied().unwrap_or(0) < 200)
+            .filter(|(account, ids)| {
+                ids.len() >= 4 && self.0.get(account).copied().unwrap_or(0) < 200
+            })
             .max_by_key(|(_, ids)| ids.len())
         else {
             return Ok(false);
@@ -149,7 +151,10 @@ impl Scans {
                 }
             }
         }
-        eprintln!("History batch: {imported} imported from {} reports", batch.count);
+        eprintln!(
+            "History batch: {imported} imported from {} reports",
+            batch.count
+        );
         Ok(imported > 0)
     }
 }
@@ -235,6 +240,7 @@ mod tests {
 
     struct Fake {
         id: Uuid,
+        second: Uuid,
         account: Uuid,
         calls: AtomicUsize,
     }
@@ -246,9 +252,10 @@ mod tests {
     impl Provider for Fake {
         async fn batch(&self, _: Uuid, _: usize) -> Result<super::super::Batch, SyncError> {
             let game = self.game(self.id, None).await?;
+            let another = self.game(self.id, None).await?;
             Ok(super::super::Batch {
                 count: 2,
-                games: vec![(self.id, game)],
+                games: vec![(self.id, game), (self.second, another)],
             })
         }
         async fn resolve(&self, _: &str, _: &str) -> Result<Uuid, SyncError> {
@@ -294,6 +301,7 @@ mod tests {
         let provider = Fake {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
+            second: Uuid::new_v4(),
             calls: AtomicUsize::new(0),
         };
         let user = Uuid::new_v4();
@@ -308,14 +316,29 @@ mod tests {
         sqlx::query!("INSERT INTO history_sources(user_id) VALUES($1)", user)
             .execute(&pool)
             .await?;
-        let ids = vec![provider.id, Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
+        let ids = vec![provider.id, provider.second, Uuid::new_v4(), Uuid::new_v4()];
         sqlx::query!("INSERT INTO history_queue(riot_id,user_id)
                     SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2
                     AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)
                     ON CONFLICT DO NOTHING",&ids,user).execute(&pool).await?;
         assert!(Scans::default().fill(&pool, &provider).await?);
         assert!(!Scans::default().fill(&pool, &provider).await?);
-        assert_eq!(provider.calls.load(Ordering::Relaxed), 1);
+        let pending = sqlx::query!(
+            r#"SELECT l.puuid AS "account!", q.riot_id AS "id!"
+        FROM history_queue q JOIN premier_links l USING(user_id)
+        JOIN users u ON u.id=q.user_id AND u.enabled
+        LEFT JOIN history_retries r USING(riot_id)
+        WHERE retry_at IS NULL OR retry_at<=now()
+        ORDER BY l.puuid"#
+        )
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(pending.len(), 2);
+        assert!(
+            pending
+                .iter()
+                .all(|row| row.id != provider.id && row.id != provider.second)
+        );
         Ok(())
     }
 
@@ -326,6 +349,7 @@ mod tests {
         let provider = Fake {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
+            second: Uuid::new_v4(),
             calls: AtomicUsize::new(0),
         };
         let user = Uuid::new_v4();
