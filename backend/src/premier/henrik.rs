@@ -71,7 +71,8 @@ impl Henrik {
         if let Some(deadline) = *gate {
             tokio::time::sleep_until(deadline).await;
         }
-        *gate = tokio::time::Instant::now().checked_add(Duration::from_millis(2500));
+        // Space starts across all clients, with 10 ms of margin for a rolling 30/minute limit.
+        *gate = tokio::time::Instant::now().checked_add(Duration::from_millis(2010));
         let mut response = self
             .client
             .get(format!("https://api.henrikdev.xyz/valorant/{path}"))
@@ -84,7 +85,7 @@ impl Henrik {
                 .and_then(|v| v.to_str().ok())
                 .and_then(|s| s.parse::<u64>().ok())
                 .unwrap_or(61)
-                .clamp(61, 3600);
+                .max(1);
             *gate = tokio::time::Instant::now().checked_add(Duration::from_secs(delay));
         }
         drop(gate);

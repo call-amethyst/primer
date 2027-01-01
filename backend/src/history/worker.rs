@@ -6,11 +6,11 @@ use uuid::Uuid;
 pub async fn run(pool: &PgPool, provider: &impl Provider) {
     loop {
         let delay = match tick(pool, provider).await {
-            Ok(true) => 1,
+            Ok(true) | Err(SyncError::Http(429)) => continue,
             Ok(false) => 10,
             Err(error) => {
                 eprintln!("History sync: {error}");
-                if matches!(error, SyncError::Http(401 | 403 | 429)) {
+                if matches!(error, SyncError::Http(401 | 403)) {
                     300
                 } else {
                     15
@@ -44,6 +44,7 @@ async fn tick(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError
                     last_poll=now(),problem=null WHERE user_id=$1",s.user_id,more).execute(&mut *tx).await?;
                 tx.commit().await?;
             }
+            Err(error @ SyncError::Http(429)) => return Err(error),
             Err(error) => {
                 sqlx::query!("UPDATE history_sources SET next_poll=now()+interval '15 minutes',problem=$2 WHERE user_id=$1",s.user_id,error.to_string()).execute(pool).await?;
                 return Err(error);
@@ -67,6 +68,10 @@ async fn tick(pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError
         Err(e) => Err(e),
     };
     if let Err(error) = result {
+        // The shared HTTP gate already respects Retry-After. Leave this job ready.
+        if matches!(error, SyncError::Http(429)) {
+            return Err(error);
+        }
         sqlx::query!("INSERT INTO history_retries(riot_id,retry_at,problem) VALUES ($1,now()+interval '6 hours',$2)
             ON CONFLICT(riot_id) DO UPDATE SET retry_at=excluded.retry_at,problem=excluded.problem",job.id,error.to_string()).execute(pool).await?;
         if !matches!(
