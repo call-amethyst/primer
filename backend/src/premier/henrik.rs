@@ -1,4 +1,5 @@
 mod calendar;
+mod observations;
 
 use std::{collections::HashSet, time::Duration};
 
@@ -26,13 +27,13 @@ enum Region {
     Br,
 }
 
-pub(super) struct Henrik {
+pub struct Henrik {
     region: Region,
     client: Client,
 }
 
 impl Henrik {
-    pub(super) fn new(region: &str, key: &str) -> Result<Self, SyncError> {
+    pub(crate) fn new(region: &str, key: &str) -> Result<Self, SyncError> {
         let region = region
             .trim()
             .parse()
@@ -153,9 +154,13 @@ impl PremierProvider for Henrik {
     }
 
     async fn report(&self, team: Uuid, id: Uuid) -> Result<Report, SyncError> {
-        self.get::<Game>(&format!("v4/match/{}/{id}", self.region))
-            .await
-            .and_then(|game| game.validate(team, id))
+        let data = self
+            .get::<serde_json::Value>(&format!("v4/match/{}/{id}", self.region))
+            .await?;
+        let mut report = serde_json::from_value::<Game>(data.clone())?.validate(team, id)?;
+        // A missing event timeline never prevents importing a valid scoreboard.
+        report.observation = observations::premier(data, team, id);
+        Ok(report)
     }
 }
 
@@ -326,6 +331,7 @@ impl Game {
             return Err(SyncError::Format);
         }
         Ok(Report {
+            observation: None,
             id,
             team,
             opponent: opponent.name,

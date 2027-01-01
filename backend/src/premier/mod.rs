@@ -1,5 +1,5 @@
 //! Single-team Premier imports. Only the adapter knows the upstream wire format.
-mod henrik;
+pub(crate) mod henrik;
 mod repository;
 mod schedule;
 
@@ -35,6 +35,7 @@ struct Player {
 }
 
 struct Report {
+    observation: Option<crate::history::Game>,
     id: Uuid,
     team: Uuid,
     opponent: String,
