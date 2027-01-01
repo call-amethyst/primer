@@ -51,7 +51,7 @@ pub trait Provider: Sync {
     fn competitive(
         &self,
         account: Uuid,
-        page: i16,
+        page: i32,
     ) -> impl Future<Output = Result<Vec<Uuid>, SyncError>> + Send;
     fn game(
         &self,

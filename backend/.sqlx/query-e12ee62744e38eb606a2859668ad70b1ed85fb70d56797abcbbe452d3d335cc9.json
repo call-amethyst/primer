@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE history_sources SET next_poll=CASE WHEN $3 THEN next_poll ELSE now()+interval '15 minutes' END,archive_at=CASE WHEN $3 THEN now()+interval '15 minutes' ELSE archive_at END,problem=$2 WHERE user_id=$1 AND (NOT $3 OR archive_page IS NOT NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e12ee62744e38eb606a2859668ad70b1ed85fb70d56797abcbbe452d3d335cc9"
+}

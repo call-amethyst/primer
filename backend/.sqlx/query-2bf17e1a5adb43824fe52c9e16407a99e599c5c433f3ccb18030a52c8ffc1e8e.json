@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT archive_page,(SELECT count(*) FROM history_queue) AS jobs FROM history_sources",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "archive_page",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "archive_page"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "jobs",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "2bf17e1a5adb43824fe52c9e16407a99e599c5c433f3ccb18030a52c8ffc1e8e"
+}

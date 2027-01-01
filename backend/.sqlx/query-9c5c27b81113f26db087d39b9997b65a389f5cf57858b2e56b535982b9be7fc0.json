@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.user_id,l.puuid,\n        CASE WHEN next_poll<=now() THEN page ELSE archive_page END AS \"page!\",\n        (next_poll>now()) AS \"archive!\", archive_head FROM history_sources s\n        JOIN premier_links l USING(user_id) JOIN users u ON u.id=s.user_id AND u.enabled\n        WHERE least(next_poll,archive_at)<=now()\n        ORDER BY least(next_poll,archive_at),user_id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "puuid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "premier_links",
+            "name": "puuid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "page!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "archive!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "archive_head",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "archive_head"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      true
+    ]
+  },
+  "hash": "9c5c27b81113f26db087d39b9997b65a389f5cf57858b2e56b535982b9be7fc0"
+}
