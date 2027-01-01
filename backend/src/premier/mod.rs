@@ -1,5 +1,5 @@
 //! Single-team Premier imports. Only the adapter knows the upstream wire format.
-mod henrik;
+pub(crate) mod henrik;
 mod repository;
 mod schedule;
 
@@ -35,6 +35,7 @@ struct Player {
 }
 
 struct Report {
+    observation: Option<crate::history::Game>,
     id: Uuid,
     team: Uuid,
     opponent: String,
@@ -92,6 +93,13 @@ trait PremierProvider: Send + Sync {
 pub fn start(pool: &PgPool) -> Result<(), SyncError> {
     let get = |key| std::env::var(key).unwrap_or_default();
     let id = get("PRIMER_PREMIER_TEAM_ID");
+    if !get("HENRIK_API_KEY").is_empty() {
+        let provider = henrik::Henrik::configured()?;
+        let pool = pool.clone();
+        let _history = tokio::spawn(async move {
+            crate::history::run(&pool, &provider).await;
+        });
+    }
     if id.trim().is_empty() {
         return Ok(());
     }

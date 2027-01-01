@@ -12,6 +12,8 @@ pub struct Game {
 
 #[derive(Default, Serialize, ToSchema)]
 pub struct Tuning {
+    pub ranked_samples: usize,
+    pub ranked_validated: bool,
     pub wins: u32,
     pub losses: u32,
     pub changes: Vec<Change>,

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO history_queue(riot_id,user_id)\n                    SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2\n                    AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)\n                    ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd09ed36d52dd58c77fdd47dcda1b57ae2ffae842564958c6750b0e3d1eb0899"
+}

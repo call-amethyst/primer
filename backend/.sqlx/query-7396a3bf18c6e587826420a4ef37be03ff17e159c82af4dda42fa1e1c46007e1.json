@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT q.user_id FROM history_queue q JOIN premier_links l USING(user_id)\n            JOIN users u ON u.id=q.user_id AND u.enabled WHERE q.riot_id=$1 AND l.puuid=ANY($2) FOR SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "history_queue",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7396a3bf18c6e587826420a4ef37be03ff17e159c82af4dda42fa1e1c46007e1"
+}

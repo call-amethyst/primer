@@ -30,19 +30,37 @@ pub async fn ratings(pool: &PgPool, map: Map) -> Result<Vec<Rating>, Error> {
 pub async fn choices(pool: &PgPool, plan: &Plan) -> Result<Vec<Choice>, Error> {
     let input = plan.request();
     let ids = input.players.iter().map(|p| p.user_id).collect::<Vec<_>>();
+    // Give each competitive match one fractional outcome, irrespective of overtime.
+    // Two map-specific observations per game, one elsewhere. Shrink toward an
+    // even round split with eight neutral games (24 for the pooled map prior).
     let rows = sqlx::query_as!(
         Choice,
         r#"WITH history AS (
    SELECT user_id, agent, count(*) AS games,
      sum((CASE WHEN map=$1 THEN 2 ELSE 1 END) *
          (CASE WHEN played_at>now()-interval '90 days' THEN 2 ELSE 1 END)) AS units
-   FROM team_agent_history WHERE user_id=ANY($2) GROUP BY user_id,agent)
+   FROM team_agent_history WHERE user_id=ANY($2) GROUP BY user_id,agent),
+   samples AS (
+     SELECT user_id,agent,map, (won::numeric/total-0.5) AS margin,
+       CASE WHEN map=$1 THEN 2 ELSE 1 END AS weight
+     FROM history_evidence WHERE $4 AND played_at<=now()),
+   personal AS (
+     SELECT user_id,agent,count(*) AS games,
+       sum(weight*margin)/(8+sum(weight)) AS signal
+     FROM samples WHERE user_id=ANY($2) GROUP BY user_id,agent),
+   pooled AS (
+     SELECT agent,sum(margin)/(24+count(*)) AS signal
+     FROM samples WHERE map=$1 GROUP BY agent)
    SELECT u.id AS user_id, a.agent AS "agent!", coalesce(r.rank,g.rank) AS "rank?: Rank",
+          coalesce(p.games,0) AS "competitive_games!",
+          greatest(-20,least(20,round(100*coalesce(p.signal,0)+40*coalesce(m.signal,0))))::integer AS "history_delta!",
           coalesce(h.games,0) AS "games!",
           (50+round(50.0*coalesce(h.units,0)/(10+coalesce(h.units,0))))::integer AS "experience!"
    FROM users u CROSS JOIN unnest(enum_range(NULL::agent)) a(agent)
    LEFT JOIN rankings r ON r.user_id=u.id AND r.agent=a.agent AND r.map=$1
    LEFT JOIN global_rankings g ON g.user_id=u.id AND g.agent=a.agent
+   LEFT JOIN personal p ON p.user_id=u.id AND p.agent=a.agent::text
+   LEFT JOIN pooled m ON m.agent=a.agent::text
    LEFT JOIN history h ON h.user_id=u.id AND h.agent=a.agent
    WHERE u.enabled AND u.id=ANY($2) AND ($3::uuid IS NULL OR EXISTS(
      SELECT 1 FROM upcoming_events e
@@ -50,7 +68,8 @@ pub async fn choices(pool: &PgPool, plan: &Plan) -> Result<Vec<Choice>, Error> {
    ORDER BY u.id,a.agent"#,
         input.map,
         &ids,
-        input.event_id
+        input.event_id,
+        input.strategy.auto_tune
     )
     .fetch_all(pool)
     .await?;

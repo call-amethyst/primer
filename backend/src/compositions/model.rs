@@ -219,6 +219,8 @@ pub struct Choice {
     pub rank: Option<Rank>,
     pub games: i64,
     pub experience: i32,
+    pub competitive_games: i64,
+    pub history_delta: i32,
 }
 #[derive(Serialize, ToSchema)]
 pub struct Coverage {

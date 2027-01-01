@@ -2,7 +2,7 @@
 
 Primer helps a VALORANT team schedule scrims, review Premier games and plan five-player lineups. The Angular app talks to a Rust API built with Axum and SQLx. PostgreSQL stores the team's data. Manual games and lineup planning work without a provider key.
 
-[Local setup](#local-setup) · [Premier sync](#premier-sync) · [Schedule](#schedule-and-attendance) · [Lineups](#planning-a-five-player-lineup) · [Spreadsheet import](#private-spreadsheet-import) · [Training](#training-the-lineup-scorer) · [Development](#development)
+[Local setup](#local-setup) · [Premier sync](#premier-sync) · [History](#round-history-and-competitive-learning) · [Schedule](#schedule-and-attendance) · [Lineups](#planning-a-five-player-lineup) · [Spreadsheet import](#private-spreadsheet-import) · [Training](#training-the-lineup-scorer) · [Development](#development)
 
 ## Local setup
 
@@ -79,6 +79,41 @@ is empty. Manual matches, scrims and comments work without an API key.
    agent, kills, deaths, assists, total score and damage. Imported game
    details are read-only. Comments and archiving remain available.
 
+## Round history and competitive learning
+
+### Test the WIP in Team Hub
+
+1. Set `HENRIK_API_KEY` and `PRIMER_PREMIER_REGION=eu` in the ignored root `.env`. Keep your existing Premier team ID for team imports. Competitive imports can run without a team ID. Use a single API instance with the key. Start the stack with `docker compose up -d --build`.
+2. Sign in as an admin at [Analyse](http://localhost:4200/history). Select **Ranked aktivieren** for a consenting player. Check the prefilled Riot ID including its tag, confirm the account and select **Import starten**. An existing verified Premier link is reused. New links also apply to future Premier scoreboards. Existing links cannot be overwritten through this page.
+3. Watch the queue and per-agent round totals. **Jetzt synchronisieren** requests a fresh poll and releases retries. The display refreshes every 15 seconds. **Import beenden** stops competitive collection, removes personal associations and drops games that no other opted-in player uses. A player can stop their own import. The Premier link remains.
+4. Open **Matches** and choose an imported Premier game. Pick a numbered round to read its result, available kill timeline and discussion. Post a comment, then select **Alle** to see it alongside general comments. Edits keep the original round. Competitive games stay out of team matches.
+5. In **Teamcomp**, generate twice with identical choices and automatic tuning on and off. Check the experience adjustments on individual picks and expand **Teamdaten und Modell** for the selected map. Locks and exclusions apply in both runs.
+
+To pause for an update, use `docker compose stop api` and leave the database volume in place. Allow a minute for the provider window to reset before restarting with `docker compose up -d --build api`. PostgreSQL retains the discovery cursor and outstanding jobs. The optional bulk scan restarts at the newest page and ignores games already processed. **Import beenden** deletes data and is not a pause control.
+
+### Data and scoring
+
+The worker discovers up to ten pages of 20 stored competitive results per player, polls hourly and deduplicates shared match IDs. It uses a persistent PostgreSQL queue. Completed Premier match imports reuse their timeline when valid. Older Premier scoreboards are backfilled first. Incomplete or unavailable details are retried after six hours. Transport errors, HTTP 408 and server errors are retried after two minutes. A failed discovery poll does not discard queued games. When four or more reports are pending for a player, the worker scans v4 PC competitive pages of ten and saves only validated reports matching that player's queued IDs. Missing reports still use single-match requests. Check `docker compose logs -f api` for `History batch` counts. One process-wide gate spaces HenrikDev requests by at least 2.01 seconds and honors HTTP 429 backoff without moving that game to the six-hour retry queue. Keep other clients off the same key during a backfill.
+
+Stored events use team colours and agent names. Team members can see aggregate competitive profiles. Raw responses, remote player names and opponent PUUIDs are not stored. A verified account link contains the consenting player's PUUID.
+
+With automatic tuning, each competitive match contributes one round-win fraction. Personal evidence counts twice on the selected map. The model shrinks the player's result toward 50% with eight neutral games and the map-wide agent result with 24. The combined adjustment is limited to ±20 experience points before applying the strategy's experience weight.
+
+At 40 complete competitive games on a map, ridge regression fits differences in the two sides' ability coverage to their round margin. Only enabled capabilities participate. The newest fifth of games is reserved for validation. The model must reduce squared error by over 2% compared with predicting an even split. Its adjustments are capped at ±10 percentage points, with the combined team and competitive adjustment limited to ±40%. This is a ranking heuristic. A passing validation check does not demonstrate that a recommended lineup will increase the team's win rate.
+
+The backend recomputes these estimates during generation. The separate Python trainer is optional.
+
+### Authenticated endpoints under `/api/v1`
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/history` | Queue, source status and team-visible aggregate profiles |
+| PUT | `/history/players/{id}` | Admin confirmation with `{"confirmed":true,"riot_id":"Name#TAG"}`. Use null for an existing link |
+| DELETE | `/history/players/{id}` | Stop competitive sync as that player or an admin |
+| PUT | `/history/sync` | Admin poll and retry request |
+| GET | `/matches/{id}/rounds` | Ordered Premier rounds |
+| POST | `/matches/{id}/comments` | Include an optional one-based `round_number` alongside `content` |
+
 ## Schedule and attendance
 
 With the same bearer token, call `GET /api/v1/schedule?limit=50&offset=0`.
@@ -150,7 +185,7 @@ New links apply to future imports. Existing scoreboards are snapshots.
 - HTTP 401/403 indicates a key or permission problem. Rate limits and network
   failures stop the pass until the next interval. Missing, malformed and
   incomplete matches are retried on later passes. No upstream deletions
-  propagate into Primer. Removing the team ID stops future imports.
+  propagate into Primer. Removing the team ID stops new Premier discovery. Remove the key to stop all history requests.
 - The provider boundary lives in backend/src/premier/mod.rs. Only henrik.rs
   handles HenrikDev routes, response envelopes and JSON field names.
   The HTTP client rejects redirects, times out after 25 seconds and limits
@@ -277,7 +312,7 @@ The collector reads the existing root .env file. Exported variables take precede
 python trainer/collect.py --pages 25 --requests 1000
 ```
 
-The request budget includes discovery, detail downloads and retries. The default 6.8 seconds between starts allows up to nine requests per minute alongside one Primer worker, which is paced at one request per three seconds. If the trainer has the key to itself, wait one minute after other clients stop and use --exclusive for up to 29 per minute. Allow a minute before resuming the worker. Other services using the key are outside this limiter.
+The request budget includes discovery, detail downloads and retries. The offline collector has a separate limiter. Stop the API before using the same key for the collector. Wait one minute between clients. Use `--exclusive` for up to 29 requests per minute when no other client is using the key.
 
 Discovery queues match IDs before downloading reports. An interrupted discovery pass can be rerun. Use a request budget larger than the discovery pass. After reaching the request cap, drain remaining IDs without repeating discovery.
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO game_rounds(game_id,number,red_won,outcome,events) VALUES($1,1,true,'Elimination','[]')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "045620b0c3aeb20109db9e7f559db1ddfac3ab7beacacfa80cd630f908e223f1"
+}

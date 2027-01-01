@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO history_retries(riot_id,retry_at,problem)\n        VALUES ($1,now()+make_interval(mins => $3::int),$2)\n        ON CONFLICT(riot_id) DO UPDATE SET retry_at=excluded.retry_at,problem=excluded.problem",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6c973a51c9fab67b3bbd753de64a70ec922cab9f4f653061f5ab71e67dc6831"
+}

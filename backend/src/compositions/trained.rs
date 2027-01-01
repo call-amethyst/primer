@@ -115,6 +115,8 @@ mod tests {
                     rank: None,
                     games: 0,
                     experience: 50,
+                    competitive_games: 0,
+                    history_delta: 0,
                 })
                 .collect();
             assert_eq!(

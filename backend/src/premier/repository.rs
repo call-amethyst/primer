@@ -26,7 +26,7 @@ pub(super) async fn store(
     pool: &PgPool,
     game: Candidate,
     report: Report,
-) -> Result<bool, sqlx::Error> {
+) -> Result<bool, super::SyncError> {
     let kind = Kind::from(game.stage);
     let mut tx = pool.begin().await?;
     let id: Option<Uuid> = sqlx::query_scalar!(
@@ -77,6 +77,9 @@ pub(super) async fn store(
     )
     .execute(&mut *tx)
     .await?;
+    if let Some(observation) = report.observation {
+        crate::history::insert(&mut tx, game.id, Some(id), observation).await?;
+    }
     tx.commit().await?;
     Ok(true)
 }

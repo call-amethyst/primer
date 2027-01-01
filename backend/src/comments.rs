@@ -22,6 +22,7 @@ use crate::{
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct Content {
+    round_number: Option<i16>,
     content: String,
 }
 
@@ -36,6 +37,7 @@ impl Content {
 
 #[derive(Serialize, ToSchema)]
 struct Comment {
+    round_number: Option<i16>,
     id: Uuid,
     match_id: Uuid,
     user_id: Uuid,
@@ -60,7 +62,7 @@ async fn list_comments(
 
     let comments = sqlx::query_as!(
         Comment,
-        "SELECT id, match_id, user_id, content, created_at, updated_at
+        "SELECT id, match_id, user_id, content, round_number, created_at, updated_at
          FROM comments WHERE match_id = $1
          ORDER BY created_at, id LIMIT $2 OFFSET $3",
         game.0,
@@ -82,7 +84,7 @@ async fn get_comment(
 ) -> Result<Json<Comment>, Error> {
     sqlx::query_as!(
         Comment,
-        "SELECT id, match_id, user_id, content, created_at, updated_at
+        "SELECT id, match_id, user_id, content, round_number, created_at, updated_at
          FROM comments WHERE match_id = $1 AND id = $2",
         game.0,
         id,
@@ -105,12 +107,16 @@ async fn create_comment(
     input.validate()?;
     let comment = sqlx::query_as!(
         Comment,
-        "INSERT INTO comments (match_id, user_id, content)
-         SELECT id, $2, $3 FROM matches WHERE id = $1 AND NOT archived
-         RETURNING id, match_id, user_id, content, created_at, updated_at",
+        "INSERT INTO comments (match_id, user_id, content, round_number, observed_id)
+         SELECT m.id, $2, $3, $4, r.game_id FROM matches m
+         LEFT JOIN observed_games g ON g.match_id=m.id
+         LEFT JOIN game_rounds r ON r.game_id=g.riot_id AND r.number=$4
+         WHERE m.id = $1 AND NOT m.archived AND ($4 IS NULL OR r.game_id IS NOT NULL)
+         RETURNING id, match_id, user_id, content, round_number, created_at, updated_at",
         game.0,
         user.id,
         input.content,
+        input.round_number,
     )
     .fetch_optional(&state.pool)
     .await?
@@ -128,12 +134,15 @@ async fn edit_comment(
     Json(input): Json<Content>,
 ) -> Result<Json<Comment>, Error> {
     input.validate()?;
+    if input.round_number.is_some() {
+        return Err(Error::BadRequest);
+    }
     sqlx::query_as!(
         Comment,
         "UPDATE comments SET content = $4, updated_at = now()
          WHERE match_id = $1 AND id = $2 AND user_id = $3
            AND EXISTS (SELECT FROM matches WHERE id = $1 AND NOT archived)
-         RETURNING id, match_id, user_id, content, created_at, updated_at",
+         RETURNING id, match_id, user_id, content, round_number, created_at, updated_at",
         game.0,
         id,
         user.id,
@@ -193,8 +202,53 @@ mod tests {
 
     fn body(text: &str) -> Json<Content> {
         Json(Content {
+            round_number: None,
             content: text.to_owned(),
         })
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_round_comment_cannot_cross_match_boundaries(pool: PgPool) -> Result<(), Error> {
+        let id = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let user = Uuid::new_v4();
+        let game = Uuid::new_v4();
+        sqlx::query!("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled) VALUES($1,'A','AAA#tag','fixture',ARRAY['player'],true)",user).execute(&pool).await?;
+        for m in [id, other] {
+            sqlx::query!(
+                "INSERT INTO matches (id, map, kind, opponent, played_at)
+                 VALUES ($1, 'BIND', 'scrim', 'Visitors', now())",
+                m
+            )
+            .execute(&pool)
+            .await?;
+        }
+        sqlx::query!("INSERT INTO observed_games(riot_id,match_id,map,played_at,red_ours) VALUES($1,$2,'BIND',now(),true)",game,id).execute(&pool).await?;
+        sqlx::query!("INSERT INTO game_rounds(game_id,number,red_won,outcome,events) VALUES($1,1,true,'Elimination','[]')",game).execute(&pool).await?;
+        let state = State(app_state(pool));
+        let post = |m, n| {
+            create_comment(
+                member(user),
+                state.clone(),
+                Path(MatchId(m)),
+                Json(Content {
+                    round_number: Some(n),
+                    content: "Retake".into(),
+                }),
+            )
+        };
+        assert!(matches!(post(other, 1).await, Err(Error::NotFound)));
+        assert!(matches!(post(id, 2).await, Err(Error::NotFound)));
+        let (_, Json(c)) = post(id, 1).await?;
+        let edited = edit_comment(
+            member(user),
+            state.clone(),
+            Path((MatchId(id), c.id)),
+            body("Save"),
+        )
+        .await?;
+        assert_eq!(edited.0.round_number, Some(1));
+        Ok(())
     }
 
     #[sqlx::test(migrations = "./migrations")]

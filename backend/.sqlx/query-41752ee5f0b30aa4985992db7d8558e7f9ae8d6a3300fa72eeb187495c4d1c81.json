@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.puuid AS \"account!\", q.riot_id AS \"id!\"\n        FROM history_queue q JOIN premier_links l USING(user_id)\n        JOIN users u ON u.id=q.user_id AND u.enabled\n        LEFT JOIN history_retries r USING(riot_id)\n        WHERE retry_at IS NULL OR retry_at<=now()\n        ORDER BY l.puuid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "41752ee5f0b30aa4985992db7d8558e7f9ae8d6a3300fa72eeb187495c4d1c81"
+}
