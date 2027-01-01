@@ -97,6 +97,13 @@ fn assignments(
                     continue;
                 }
                 let points = comfort(choice.rank);
+                // Adjust before pruning equivalent assignments. Preserve the configured weight.
+                let mut pick = **choice;
+                let base = pick.experience;
+                if request.strategy.auto_tune {
+                    pick.experience = base.saturating_add(pick.history_delta).clamp(0, 100);
+                }
+                pick.history_delta = pick.experience.saturating_sub(base);
                 // Each slot records its agent ordinal only if the association affects a pair.
                 let code = if sensitive.contains(&(player.user_id, choice.agent)) {
                     u128::from(bit.trailing_zeros()).saturating_add(1)
@@ -108,12 +115,12 @@ fn assignments(
                     comfort: partial.comfort.saturating_add(points),
                     experience: partial
                         .experience
-                        .saturating_add(choice.experience.unsigned_abs()),
+                        .saturating_add(pick.experience.unsigned_abs()),
                     picks: Vec::new(),
                 };
                 if index == 4 {
                     candidate.picks.clone_from(&partial.picks);
-                    candidate.picks.push(**choice);
+                    candidate.picks.push(pick);
                     visit(candidate);
                     continue;
                 }
@@ -123,7 +130,7 @@ fn assignments(
                     continue;
                 }
                 candidate.picks.clone_from(&partial.picks);
-                candidate.picks.push(**choice);
+                candidate.picks.push(pick);
                 next.insert(key, candidate);
             }
         }
