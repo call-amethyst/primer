@@ -10,6 +10,8 @@ interface Source {
   active: boolean;
   games: number;
   pending: number;
+  oldest_played_at?: string | null;
+  archive_page?: number | null;
   last_poll: string | null;
   problem: string | null;
 }
