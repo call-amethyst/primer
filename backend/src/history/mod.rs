@@ -35,7 +35,17 @@ pub struct Elimination {
     pub red: bool,
     pub weapon: Option<String>,
 }
+pub struct Batch {
+    pub count: usize,
+    pub games: Vec<(Uuid, Game)>,
+}
+
 pub trait Provider: Sync {
+    fn batch(
+        &self,
+        account: Uuid,
+        start: usize,
+    ) -> impl Future<Output = Result<Batch, SyncError>> + Send;
     fn competitive(
         &self,
         account: Uuid,
