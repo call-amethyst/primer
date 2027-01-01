@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        WITH roster AS (\n          SELECT e.*,a.agent AS pick\n          FROM history_evidence e\n          JOIN unnest(enum_range(NULL::agent)) a(agent)\n            ON replace(a.agent::text,'_','')=e.agent\n          WHERE e.map=$1 AND e.played_at<=now()\n        )\n        SELECT array_agg(pick ORDER BY pick) FILTER(WHERE red) AS \"red!: Vec<Agent>\",\n               array_agg(pick ORDER BY pick) FILTER(WHERE NOT red) AS \"blue!: Vec<Agent>\",\n               (max(won) FILTER(WHERE red)*2.0/max(total)-1)::float8 AS \"margin!\"\n        FROM roster GROUP BY riot_id,played_at\n        HAVING count(*)=10 AND count(*) FILTER(WHERE red)=5\n        ORDER BY played_at,riot_id",
+  "query": "\n        WITH roster AS (\n          SELECT e.*,a.agent AS pick\n          FROM history_evidence e\n          JOIN unnest(enum_range(NULL::agent)) a(agent)\n            ON replace(a.agent::text,'_','')=e.agent\n          WHERE e.map=$1 AND e.played_at<=now()\n        )\n        SELECT array_agg(pick ORDER BY pick) FILTER(WHERE red) AS \"red!: Vec<Agent>\",\n               array_agg(pick ORDER BY pick) FILTER(WHERE NOT red) AS \"blue!: Vec<Agent>\",\n               (max(won) FILTER(WHERE red)*2.0/max(total)-1)::float8 AS \"margin!\",\n               history_weight(played_at) AS \"weight!\"\n        FROM roster GROUP BY riot_id,played_at\n        HAVING count(*)=10 AND count(*) FILTER(WHERE red)=5\n        ORDER BY played_at,riot_id",
   "describe": {
     "columns": [
       {
@@ -110,6 +110,12 @@
         "name": "margin!",
         "type_info": "Float8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "weight!",
+        "type_info": "Float8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -141,8 +147,9 @@
     "nullable": [
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "33560e6fefb843e90faf4d9d63676a5044a132e3240eff350607a0b507001a12"
+  "hash": "9b4922042971556eb648d003fb70fd9ad3d409906d016868966f288d3a58296d"
 }

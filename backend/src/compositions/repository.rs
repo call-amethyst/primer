@@ -42,14 +42,15 @@ pub async fn choices(pool: &PgPool, plan: &Plan) -> Result<Vec<Choice>, Error> {
    FROM team_agent_history WHERE user_id=ANY($2) GROUP BY user_id,agent),
    samples AS (
      SELECT user_id,agent,map, (won::numeric/total-0.5) AS margin,
-       CASE WHEN map=$1 THEN 2 ELSE 1 END AS weight
+       history_weight(played_at) AS recency,
+       CASE WHEN map=$1 THEN 2 ELSE 1 END * history_weight(played_at) AS weight
      FROM history_evidence WHERE $4 AND played_at<=now()),
    personal AS (
      SELECT user_id,agent,count(*) AS games,
        sum(weight*margin)/(8+sum(weight)) AS signal
      FROM samples WHERE user_id=ANY($2) GROUP BY user_id,agent),
    pooled AS (
-     SELECT agent,sum(margin)/(24+count(*)) AS signal
+     SELECT agent,sum(recency*margin)/(24+sum(recency)) AS signal
      FROM samples WHERE map=$1 GROUP BY agent)
    SELECT u.id AS user_id, a.agent AS "agent!", coalesce(r.rank,g.rank) AS "rank?: Rank",
           coalesce(p.games,0) AS "competitive_games!",

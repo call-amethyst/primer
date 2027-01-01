@@ -15,6 +15,7 @@ pub struct Sample {
     red: Vec<Agent>,
     blue: Vec<Agent>,
     margin: f64,
+    weight: f64,
 }
 
 pub async fn samples(pool: &PgPool, map: Map) -> Result<Vec<Sample>, Error> {
@@ -31,7 +32,8 @@ pub async fn samples(pool: &PgPool, map: Map) -> Result<Vec<Sample>, Error> {
         )
         SELECT array_agg(pick ORDER BY pick) FILTER(WHERE red) AS "red!: Vec<Agent>",
                array_agg(pick ORDER BY pick) FILTER(WHERE NOT red) AS "blue!: Vec<Agent>",
-               (max(won) FILTER(WHERE red)*2.0/max(total)-1)::float8 AS "margin!"
+               (max(won) FILTER(WHERE red)*2.0/max(total)-1)::float8 AS "margin!",
+               history_weight(played_at) AS "weight!"
         FROM roster GROUP BY riot_id,played_at
         HAVING count(*)=10 AND count(*) FILTER(WHERE red)=5
         ORDER BY played_at,riot_id"#,
@@ -45,6 +47,7 @@ pub async fn samples(pool: &PgPool, map: Map) -> Result<Vec<Sample>, Error> {
 struct Row {
     x: Vec<f64>,
     y: f64,
+    weight: f64,
 }
 
 fn predict(row: &Row, beta: &[f64]) -> f64 {
@@ -55,11 +58,14 @@ fn predict(row: &Row, beta: &[f64]) -> f64 {
 // eigenvalue, so this step size is safe even with correlated capabilities.
 fn train(rows: &[Row], width: usize) -> Vec<f64> {
     let mut beta = vec![0.0; width];
-    let trace = rows.iter().flat_map(|r| &r.x).map(|v| v * v).sum::<f64>();
+    let trace = rows
+        .iter()
+        .map(|r| r.weight * r.x.iter().map(|v| v * v).sum::<f64>())
+        .sum::<f64>();
     for _ in 0..40 {
         let mut gradient = beta.iter().map(|b| 8.0 * b).collect::<Vec<_>>();
         for row in rows {
-            let residual = predict(row, &beta) - row.y;
+            let residual = row.weight * (predict(row, &beta) - row.y);
             for (g, x) in gradient.iter_mut().zip(&row.x) {
                 *g = residual.mul_add(*x, *g);
             }
@@ -79,7 +85,7 @@ fn validated(rows: &[Row], width: usize) -> Option<Vec<f64>> {
     let beta = train(past, width);
     let loss = |r: &Row| (predict(r, &beta) - r.y).powi(2);
     let baseline = recent.iter().map(|r| r.y * r.y).sum::<f64>();
-    (recent.iter().map(loss).sum::<f64>() < baseline * 0.98).then_some(beta)
+    (recent.iter().map(loss).sum::<f64>() < baseline * 0.98).then(|| train(rows, width))
 }
 
 pub fn adjust(tuning: &mut Tuning, strategy: &Strategy, ratings: &[Rating], games: &[Sample]) {
@@ -112,7 +118,11 @@ pub fn adjust(tuning: &mut Tuning, strategy: &Strategy, ratings: &[Rating], game
                     coverage(&g.red) - coverage(&g.blue)
                 })
                 .collect();
-            Row { x, y: g.margin }
+            Row {
+                x,
+                y: g.margin,
+                weight: g.weight,
+            }
         })
         .collect::<Vec<_>>();
     let Some(beta) = validated(&rows, rules.len()) else {
@@ -146,11 +156,22 @@ pub fn adjust(tuning: &mut Tuning, strategy: &Strategy, ratings: &[Rating], game
 mod tests {
     use super::*;
     #[test]
+    fn recent_evidence_outweighs_an_opposing_old_game() {
+        let rows = [(-1.0, 0.25), (1.0, 1.0)].map(|(y, weight)| Row {
+            x: vec![1.0],
+            y,
+            weight,
+        });
+        assert!(train(&rows, 1).first().is_some_and(|b| *b > 0.0));
+    }
+
+    #[test]
     fn refuses_sparse_or_reversed_history() {
         let mut rows = (0..40)
             .map(|_| Row {
                 x: vec![1.0],
                 y: 0.2,
+                weight: 1.0,
             })
             .collect::<Vec<_>>();
         assert!(validated(&rows, 1).is_some());
