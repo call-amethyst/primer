@@ -1,0 +1,80 @@
+@if (api.team(); as me) {
+  <section class="hub-panel hub-stack">
+    <div class="hub-row">
+      <h1>Spielanalyse</h1>
+      <button class="hub-quiet" [disabled]="busy()" (click)="load()">Aktualisieren</button>
+    </div>
+    @if (error()) { <p class="hub-error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p role="status">{{ notice() }}</p> }
+    @if (data(); as d) {
+      <div class="metrics">
+        <a routerLink="/matches"><b>{{ d.premier }}</b>Premier mit Runden</a>
+        <span><b>{{ d.competitive }}</b>Ranked-Spiele</span>
+        <span><b>{{ d.rounds }}</b>Runden</span>
+        <span><b>{{ d.pending }}</b>Ausstehend</span>
+      </div>
+      @if (!d.configured) {
+        <p>Import inaktiv. Ein Admin muss HENRIK_API_KEY und die Region im Backend konfigurieren.</p>
+      } @else {
+        <div class="hub-row">
+          <small>Premier zuerst · Ranked stündlich · {{ d.retrying }} warten auf Wiederholung</small>
+          @if (me.admin) {
+            <button [disabled]="busy()" (click)="change('refresh')">Jetzt synchronisieren</button>
+          }
+        </div>
+      }
+      @if (d.problem) { <p class="hub-error">{{ d.problem }}</p> }
+      <h2>{{ me.admin ? 'Spieler verknüpfen' : 'Mein Import' }}</h2>
+      <p>Die Agentenstatistik ist im Team sichtbar. Ranked-Spiele erscheinen nicht im Spielplan. Die Zuordnung gilt auch für künftige Premier-Importe.</p>
+      @for (s of d.sources; track s.user_id) {
+        <article class="hub-stack">
+          <div class="hub-row">
+            <strong>{{ api.name(s.user_id) }}</strong>
+            @if (s.active) {
+              <span>{{ s.games }} Spiele · {{ s.pending }} offen · {{ (s.last_poll | date:'dd.MM. HH:mm') || 'Wartet auf Abruf' }}</span>
+              <button class="hub-quiet" [disabled]="busy()" (click)="change('stop',s)">Import beenden</button>
+            } @else {
+              <span>{{ s.linked ? 'Premier verknüpft' : 'Nicht verknüpft' }}</span>
+              @if (me.admin) { <button [disabled]="busy() || !d.configured" (click)="select(s.user_id)">Ranked aktivieren</button> }
+            }
+          </div>
+          @if (s.problem) { <small class="hub-error">{{ s.problem }}</small> }
+          @if (selected === s.user_id && me.admin) {
+            <form class="hub-stack" ngNativeValidate (ngSubmit)="change('start',s)">
+              @if (!s.linked) {
+                <label>Riot ID von {{ api.name(s.user_id) }}
+                  <input name="riot" placeholder="Name#TAG" pattern="[^#]+#[^#]+" required [(ngModel)]="riot">
+                </label>
+              }
+              <label><input type="checkbox" name="consent" [(ngModel)]="consent" required>
+                Ich habe die Zuordnung geprüft und die Zustimmung zum Import eingeholt.</label>
+              <div class="hub-row">
+                <button [disabled]="!consent || busy()">Import starten</button>
+                <button class="hub-quiet" type="button" [disabled]="busy()" (click)="select()">Abbrechen</button>
+              </div>
+            </form>
+          }
+        </article>
+      }
+      <div class="hub-row">
+        <h2>Ranked nach Agent</h2>
+        <select aria-label="Spieler" [(ngModel)]="filter">
+          <option value="">Alle Spieler</option>
+          @for (m of me.teammates; track m.id) { <option [value]="m.id">{{ m.name }}</option> }
+        </select>
+        @if (me.compose) { <a routerLink="/compositions">Teamcomp öffnen →</a> }
+      </div>
+      <p>Bei aktiver automatischer Abstimmung beeinflussen gewonnene Runden den Erfahrungswert. Spiele auf der gewählten Map zählen doppelt. Kleine Stichproben haben weniger Einfluss.</p>
+      @for (p of d.profiles; track p.user_id + p.agent) {
+        @if (!filter || filter === p.user_id) {
+          <div class="hub-row">
+            <strong>{{ api.name(p.user_id) }} · {{ p.agent }}</strong>
+            <span>{{ p.games }} Spiele</span>
+            <span>{{ p.won }}/{{ p.rounds }} Runden gewonnen</span>
+            <b>{{ 100 * p.won / p.rounds | number:'1.0-1' }} %</b>
+          </div>
+        }
+      } @empty { <p>Noch keine Ranked-Spiele importiert.</p> }
+    } @else if (!error()) { <p>Spielhistorie wird geladen …</p> }
+  </section>
+}
