@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE history_sources SET next_poll=now(),bulk_at=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "596518bdd045a93126717eec17c5b84e38dd34dd8af96dab68a80dfba29974c5"
+}

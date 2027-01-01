@@ -26,6 +26,8 @@ struct Source {
     games: i64,
     oldest_played_at: Option<DateTime<Utc>>,
     archive_page: Option<i32>,
+    bulk_offset: Option<i32>,
+    retrying: i64,
     last_poll: Option<DateTime<Utc>>,
     problem: Option<String>,
 }
@@ -77,9 +79,12 @@ async fn status(
     );
     let sources=sqlx::query_as!(Source,r#"SELECT u.id AS user_id,(l.user_id IS NOT NULL) AS "linked!",(s.user_id IS NOT NULL) AS "active!",
         (SELECT count(*) FROM history_queue q WHERE q.user_id=u.id) AS "pending!",
-        (SELECT count(*) FROM observed_picks p WHERE p.user_id=u.id) AS "games!",s.last_poll AS "last_poll?",s.problem AS "problem?",
+        (SELECT count(*) FROM observed_picks p WHERE p.user_id=u.id) AS "games!",s.last_poll AS "last_poll?",coalesce(s.problem,s.bulk_problem) AS "problem?",
         (SELECT min(g.played_at) FROM observed_games g JOIN observed_picks p ON p.game_id=g.riot_id
-         WHERE p.user_id=u.id AND g.match_id IS NULL) AS "oldest_played_at?",s.archive_page AS "archive_page?"
+         WHERE p.user_id=u.id AND g.match_id IS NULL) AS "oldest_played_at?",s.archive_page AS "archive_page?",
+        CASE WHEN NOT s.bulk_complete OR s.bulk_offset>0 THEN s.bulk_offset END AS "bulk_offset?",
+        (SELECT count(*) FROM history_queue q JOIN history_retries r USING(riot_id)
+         WHERE q.user_id=u.id AND r.retry_at>now()) AS "retrying!"
         FROM users u LEFT JOIN premier_links l ON l.user_id=u.id LEFT JOIN history_sources s ON s.user_id=u.id
         WHERE (u.enabled OR s.user_id IS NOT NULL) AND ($1 OR u.id=$2) ORDER BY u.name"#,manager,user.id).fetch_all(&state.pool).await?;
     let profiles=sqlx::query_as!(Profile,r#"SELECT e.user_id AS "user_id!",agent AS "agent!",count(*) AS "games!",sum(won)::bigint AS "won!",sum(total)::bigint AS "rounds!"
@@ -179,7 +184,7 @@ async fn refresh(
     State(state): State<AppState>,
 ) -> Result<StatusCode, Error> {
     admin(&state, user.id).await?;
-    sqlx::query!("UPDATE history_sources SET next_poll=now()")
+    sqlx::query!("UPDATE history_sources SET next_poll=now(),bulk_at=now()")
         .execute(&state.pool)
         .await?;
     sqlx::query!("UPDATE history_retries SET retry_at=now()")
