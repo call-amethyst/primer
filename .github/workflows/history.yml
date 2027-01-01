@@ -1,0 +1,40 @@
+name: Check history batches
+on:
+  push:
+    branches: [feat/round-history]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports: ['5432:5432']
+    env:
+      DATABASE_URL: postgres://postgres:localtest@localhost:5432/postgres
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+          cache-on-failure: true
+      - run: |
+          for f in migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null; done
+          cargo check --workspace --locked --all-targets
+      - run: SQLX_OFFLINE=true cargo test --workspace --locked
+        if: always()
+      - run: SQLX_OFFLINE=true cargo clippy --workspace --locked --all-targets -- -D warnings
+        if: always()
+      - run: cargo fmt --all --check
+        if: always()
