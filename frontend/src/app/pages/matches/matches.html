@@ -161,10 +161,35 @@
             <button class="hub-danger" [disabled]="busy()" (click)="archive(g)">Archivieren</button>
           </div>
         }
-        <h2>Team-Kommentare ({{ comments().length }})</h2>
-        @for (c of comments(); track c.id) {
+        @if (rounds().length) {
+          <h2>Runden</h2>
+          <div class="rounds" role="group" aria-label="Rundenauswahl">
+            <button class="hub-quiet" [disabled]="busy() || !!commentId || !!content.trim()" [attr.aria-pressed]="!round()" (click)="round.set(null)">Alle</button>
+            @for (r of rounds(); track r.number) {
+              <button class="hub-quiet" [disabled]="busy() || !!commentId || !!content.trim()"
+                [class.victory]="r.won" [attr.aria-pressed]="round()?.number === r.number"
+                [attr.aria-label]="'Runde ' + r.number + (r.won ? ' gewonnen' : ' verloren')" (click)="round.set(r)">
+                {{ r.number }} {{ r.won ? '✓' : '×' }}
+              </button>
+            }
+          </div>
+          @if (round(); as r) {
+            <article class="hub-stack">
+              <strong>Runde {{ r.number }} · {{ r.won ? 'Gewonnen' : 'Verloren' }} · {{ r.outcome }}
+                @if (r.site) { · Site {{ r.site }} }
+              </strong>
+              @for (e of r.events; track $index) {
+                <small>{{ (e.ms / 1000).toFixed(1) }} s · {{ e.red === r.red_ours ? 'Wir' : 'Gegner' }} · {{ e.killer }} → {{ e.victim }} @if (e.weapon) { · {{ e.weapon }} }</small>
+              } @empty { <small>Keine Kills mit Zeitangabe.</small> }
+            </article>
+          }
+        } @else if (g.rounds_for != null) {
+          <a routerLink="/history">Noch keine Rundendaten · Import prüfen →</a>
+        }
+        <h2>Team-Kommentare ({{ visible().length }})</h2>
+        @for (c of visible(); track c.id) {
           <article class="hub-stack">
-            <div><strong>{{ api.name(c.user_id) }}</strong> · <small>{{ c.created_at | date:'dd.MM.yy HH:mm' }}</small></div>
+            <div>@if (c.round_number) { Runde {{ c.round_number }} · }<strong>{{ api.name(c.user_id) }}</strong> · <small>{{ c.created_at | date:'dd.MM.yy HH:mm' }}</small></div>
             <p style="white-space:pre-wrap">{{ c.content }}</p>
             <div class="hub-row">
               @if (me.id === c.user_id && !g.archived) {
@@ -180,7 +205,7 @@
           <p>Archiviert · Die Diskussion ist geschlossen.</p>
         } @else {
           <form ngNativeValidate class="hub-stack" (ngSubmit)="post(g)">
-            <label>{{ commentId ? 'Kommentar bearbeiten' : 'Für das ganze Team sichtbar' }}
+            <label>{{ commentId ? 'Kommentar bearbeiten' : (round() ? 'Kommentar zu Runde ' + round()?.number : 'Für das ganze Team sichtbar') }}
               <textarea placeholder="Was ist euch im Spiel aufgefallen?" name="content" rows="3" required maxlength="5000" [(ngModel)]="content" [disabled]="busy()"></textarea>
             </label>
             <div class="hub-row">
