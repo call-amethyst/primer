@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT riot_id FROM history_evidence LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "riot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "history_evidence",
+            "name": "riot_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a6392fd7a6aec994478f5f250f62546fa39893a1239e5c528c18a391c67f3a10"
+}

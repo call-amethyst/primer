@@ -1,11 +1,13 @@
 //! Competitive observations are separate from the team's match list.
 mod repository;
-use crate::valorant::Map;
+mod worker;
+use crate::{premier::SyncError, valorant::Map};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 pub use repository::insert;
+pub use worker::run;
 
 pub struct Game {
     pub map: Map,
@@ -32,4 +34,16 @@ pub struct Elimination {
     pub victim: String,
     pub red: bool,
     pub weapon: Option<String>,
+}
+pub trait Provider: Sync {
+    fn competitive(
+        &self,
+        account: Uuid,
+        page: i16,
+    ) -> impl Future<Output = Result<Vec<Uuid>, SyncError>> + Send;
+    fn game(
+        &self,
+        id: Uuid,
+        team: Option<Uuid>,
+    ) -> impl Future<Output = Result<Game, SyncError>> + Send;
 }

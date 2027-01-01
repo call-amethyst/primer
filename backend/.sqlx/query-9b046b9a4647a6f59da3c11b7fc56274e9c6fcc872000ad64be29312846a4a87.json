@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT won AS \"won!\",total AS \"total!\",(SELECT count(*) FROM matches) AS \"team!\" FROM history_evidence WHERE user_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "won!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_evidence",
+            "name": "won"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "history_evidence",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "team!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "9b046b9a4647a6f59da3c11b7fc56274e9c6fcc872000ad64be29312846a4a87"
+}

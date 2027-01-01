@@ -1,5 +1,5 @@
-use super::{Game as Wire, SyncError, TeamColor};
-use crate::history::{Elimination, Game, Player, Round};
+use super::{Game as Wire, Henrik, SyncError, TeamColor};
+use crate::history::{Elimination, Game, Player, Provider, Round};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -12,6 +12,45 @@ struct Report {
     rounds: Vec<Value>,
     #[serde(default)]
     kills: Vec<Value>,
+}
+
+impl Provider for Henrik {
+    async fn competitive(&self, account: Uuid, page: i16) -> Result<Vec<Uuid>, SyncError> {
+        let rows = self
+            .get::<Vec<Value>>(&format!(
+                "v1/by-puuid/stored-matches/{}/{account}?mode=competitive&size=20&page={page}",
+                self.region
+            ))
+            .await?;
+        rows.iter()
+            .map(|row| {
+                let meta = row
+                    .get("meta")
+                    .or_else(|| row.get("metadata"))
+                    .unwrap_or(row);
+                ["id", "match_id", "matchid"]
+                    .iter()
+                    .find_map(|k| meta.get(k)?.as_str()?.parse::<Uuid>().ok())
+                    .filter(|id| !id.is_nil())
+                    .ok_or(SyncError::Format)
+            })
+            .collect()
+    }
+
+    async fn game(&self, id: Uuid, team: Option<Uuid>) -> Result<Game, SyncError> {
+        let data = self
+            .get::<Value>(&format!("v4/match/{}/{id}", self.region))
+            .await?;
+        if team.is_none()
+            && !data
+                .pointer("/metadata/queue/id")
+                .and_then(Value::as_str)
+                .is_some_and(|s| s.eq_ignore_ascii_case("competitive"))
+        {
+            return Err(SyncError::Excluded);
+        }
+        serde_json::from_value::<Report>(data)?.validate(id, team)
+    }
 }
 
 pub(super) fn premier(data: Value, team: Uuid, id: Uuid) -> Option<Game> {

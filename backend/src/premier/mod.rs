@@ -93,6 +93,13 @@ trait PremierProvider: Send + Sync {
 pub fn start(pool: &PgPool) -> Result<(), SyncError> {
     let get = |key| std::env::var(key).unwrap_or_default();
     let id = get("PRIMER_PREMIER_TEAM_ID");
+    if !get("HENRIK_API_KEY").is_empty() {
+        let provider = henrik::Henrik::configured()?;
+        let pool = pool.clone();
+        let _history = tokio::spawn(async move {
+            crate::history::run(&pool, &provider).await;
+        });
+    }
     if id.trim().is_empty() {
         return Ok(());
     }

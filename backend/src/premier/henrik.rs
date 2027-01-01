@@ -55,6 +55,14 @@ impl Henrik {
         Ok(Self { region, client })
     }
 
+    pub(crate) fn configured() -> Result<Self, SyncError> {
+        let region = std::env::var("PRIMER_PREMIER_REGION").unwrap_or_default();
+        Self::new(
+            if region.is_empty() { "eu" } else { &region },
+            &std::env::var("HENRIK_API_KEY").unwrap_or_default(),
+        )
+    }
+
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, SyncError> {
         // One budget for Premier, account lookups and historical jobs, even across clients.
         static GATE: tokio::sync::Mutex<Option<tokio::time::Instant>> =
