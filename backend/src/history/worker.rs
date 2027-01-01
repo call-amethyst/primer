@@ -157,7 +157,39 @@ async fn drain(
 // A scan is only a shortcut over durable jobs. A restart may revisit a page,
 // but only IDs still pending for this account are eligible for insertion.
 #[derive(Default)]
-struct Scans(std::collections::BTreeMap<Uuid, usize>);
+struct Scans(std::collections::BTreeMap<Uuid, Scan>);
+
+#[derive(Default)]
+enum Scan {
+    #[default]
+    Start,
+    Continue {
+        offset: usize,
+        head: Uuid,
+    },
+    Finished,
+}
+
+impl Scan {
+    const fn offset(&self) -> Option<usize> {
+        match self {
+            Self::Start => Some(0),
+            Self::Continue { offset, .. } => Some(*offset),
+            Self::Finished => None,
+        }
+    }
+
+    fn advance(&mut self, count: usize, first: Option<Uuid>) {
+        *self = match (count, first, self.offset().and_then(|n| n.checked_add(count))) {
+            (10, Some(head), Some(offset))
+                if !matches!(self, Self::Continue { head: prev, .. } if *prev == head) =>
+            {
+                Self::Continue { offset, head }
+            }
+            _ => Self::Finished,
+        };
+    }
+}
 
 impl Scans {
     async fn fill(&mut self, pool: &PgPool, provider: &impl Provider) -> Result<bool, SyncError> {
@@ -181,27 +213,26 @@ impl Scans {
         let Some((account, mut ids)) = pending
             .into_iter()
             .filter(|(account, ids)| {
-                ids.len() >= 4 && self.0.get(account).copied().unwrap_or(0) < 200
+                ids.len() >= 4 && !matches!(self.0.get(account), Some(Scan::Finished))
             })
             .max_by_key(|(_, ids)| ids.len())
         else {
             return Ok(false);
         };
-        let start = self.0.entry(account).or_default();
-        let batch = match provider.batch(account, *start).await {
+        let scan = self.0.entry(account).or_default();
+        let Some(start) = scan.offset() else {
+            return Ok(false);
+        };
+        let batch = match provider.batch(account, start).await {
             Ok(batch) => batch,
             Err(error @ SyncError::Http(401 | 429)) => return Err(error),
             Err(error) => {
                 eprintln!("History batch unavailable ({error}), using individual reports");
-                *start = 200;
+                *scan = Scan::Finished;
                 return Ok(false);
             }
         };
-        *start = if batch.count == 10 && !batch.games.is_empty() {
-            start.saturating_add(batch.count)
-        } else {
-            200
-        };
+        scan.advance(batch.count, batch.games.first().map(|(id, _)| *id));
         let mut imported = 0_usize;
         for (id, game) in batch.games {
             if ids.remove(&id) {
@@ -270,6 +301,17 @@ mod tests {
     };
     use chrono::Utc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn bulk_scan_passes_two_hundred_and_stops_on_a_repeated_page() {
+        let mut scan = Scan::default();
+        for n in 1..=21 {
+            scan.advance(10, Some(Uuid::from_u128(n)));
+        }
+        assert_eq!(scan.offset(), Some(210));
+        scan.advance(10, Some(Uuid::from_u128(21)));
+        assert_eq!(scan.offset(), None);
+    }
 
     #[test]
     fn only_recent_polls_stop_at_a_full_known_page() {
