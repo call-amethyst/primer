@@ -93,7 +93,7 @@ async fn persist(
     let req = plan.request();
     let choices = repository::choices(&state.pool, plan).await?;
     let ratings = repository::ratings(&state.pool, req.map).await?;
-    let result = solver::generate(plan, &choices, &ratings, &solver::Pairs::new(), &[])
+    let result = solver::generate(plan, &choices, &ratings, &solver::Pairs::new(), &[], &[])
         .results
         .into_iter()
         .next()

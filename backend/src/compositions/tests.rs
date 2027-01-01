@@ -14,7 +14,7 @@ fn generate(
     games: &[super::tuning::Game],
 ) -> super::model::Suggestions {
     let plan = Plan::try_from(request.clone()).expect("valid fixture");
-    solver::generate(&plan, choices, ratings, pairs, games)
+    solver::generate(&plan, choices, ratings, pairs, games, &[])
 }
 
 #[test]

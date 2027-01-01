@@ -258,6 +258,7 @@ pub fn generate(
     ratings: &[Rating],
     pairs: &Pairs,
     games: &[Game],
+    ranked: &[super::learning::Sample],
 ) -> Suggestions {
     let request = plan.request();
     let trained = request
@@ -265,7 +266,8 @@ pub fn generate(
         .auto_tune
         .then(|| super::trained::active(request.map))
         .flatten();
-    let tuning = tuning::fit(&request.strategy, ratings, games);
+    let mut tuning = tuning::fit(&request.strategy, ratings, games);
+    super::learning::adjust(&mut tuning, &request.strategy, ratings, ranked);
     let values = ratings
         .iter()
         .map(|r| {
