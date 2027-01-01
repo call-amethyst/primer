@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE history_sources SET bulk_offset=coalesce($2,0),bulk_head=$3,\n         bulk_complete=bulk_complete OR $2 IS NULL,bulk_problem=NULL,\n         bulk_at=now()+CASE WHEN $2 IS NULL THEN interval '1 hour' ELSE interval '2 seconds' END\n         WHERE user_id=$1 AND bulk_offset=$4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "252d7fc6566c0df80d869c54ce5c935c0a71433785aac732e9417d3b69bf3b97"
+}
