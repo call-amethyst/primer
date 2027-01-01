@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO history_sources(user_id) VALUES($1) ON CONFLICT(user_id) DO UPDATE SET page=1,next_poll=now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6145073de776ba8d68b0764ad8f6ce6ee1c1b775c55ee9550b2b58348a075143"
+}

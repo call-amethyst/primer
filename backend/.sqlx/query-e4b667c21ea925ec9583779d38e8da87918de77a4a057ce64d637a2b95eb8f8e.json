@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM observed_games g WHERE match_id IS NULL AND NOT EXISTS(SELECT FROM observed_picks p WHERE p.game_id=g.riot_id AND p.user_id IS NOT NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e4b667c21ea925ec9583779d38e8da87918de77a4a057ce64d637a2b95eb8f8e"
+}

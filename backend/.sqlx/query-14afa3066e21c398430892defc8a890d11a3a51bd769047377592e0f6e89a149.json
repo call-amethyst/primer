@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT puuid FROM premier_links WHERE user_id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "puuid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "premier_links",
+            "name": "puuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "14afa3066e21c398430892defc8a890d11a3a51bd769047377592e0f6e89a149"
+}

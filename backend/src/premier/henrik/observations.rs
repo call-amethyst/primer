@@ -6,6 +6,10 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 #[derive(Deserialize)]
+struct Account {
+    puuid: Uuid,
+}
+#[derive(Deserialize)]
 struct Report {
     #[serde(flatten)]
     wire: Wire,
@@ -15,6 +19,17 @@ struct Report {
 }
 
 impl Provider for Henrik {
+    async fn resolve(&self, name: &str, tag: &str) -> Result<Uuid, SyncError> {
+        let mut url =
+            reqwest::Url::parse("https://api.henrikdev.xyz/").map_err(|_| SyncError::Format)?;
+        url.path_segments_mut()
+            .map_err(|()| SyncError::Format)?
+            .extend([name, tag]);
+        self.get::<Account>(&format!("v2/account{}", url.path()))
+            .await
+            .map(|a| a.puuid)
+    }
+
     async fn competitive(&self, account: Uuid, page: i16) -> Result<Vec<Uuid>, SyncError> {
         let rows = self
             .get::<Vec<Value>>(&format!(

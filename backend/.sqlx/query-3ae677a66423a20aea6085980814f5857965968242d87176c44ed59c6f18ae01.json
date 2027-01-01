@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.user_id AS \"user_id!\",agent AS \"agent!\",count(*) AS \"games!\",sum(won)::bigint AS \"won!\",sum(total)::bigint AS \"rounds!\"\n        FROM history_evidence e JOIN users u ON e.user_id=u.id AND u.enabled GROUP BY e.user_id,agent ORDER BY count(*) DESC,agent",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "history_evidence",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "agent!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "history_evidence",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "games!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "won!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "rounds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3ae677a66423a20aea6085980814f5857965968242d87176c44ed59c6f18ae01"
+}

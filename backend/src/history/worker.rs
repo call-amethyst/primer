@@ -146,6 +146,9 @@ mod tests {
         reason = "In-memory provider implements the same asynchronous interface as HTTP"
     )]
     impl Provider for Fake {
+        async fn resolve(&self, _: &str, _: &str) -> Result<Uuid, SyncError> {
+            Ok(self.account)
+        }
         async fn competitive(&self, _: Uuid, _: i16) -> Result<Vec<Uuid>, SyncError> {
             Ok(vec![self.id, self.id])
         }

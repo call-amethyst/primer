@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.number,r.red_won,g.red_ours AS \"red_ours!\",r.outcome,r.site,r.events::text AS \"events!\"\n        FROM observed_games g JOIN game_rounds r ON r.game_id=g.riot_id WHERE g.match_id=$1 ORDER BY number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "game_rounds",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "red_won",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "game_rounds",
+            "name": "red_won"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "red_ours!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "observed_games",
+            "name": "red_ours"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_rounds",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "site",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "game_rounds",
+            "name": "site"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "events!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "c492e0c165e0fecbc4093ea0915d772bca16f6b3f0003ea9c479a024caecb2cb"
+}

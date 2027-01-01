@@ -1,7 +1,9 @@
 //! Competitive observations are separate from the team's match list.
+mod api;
 mod repository;
 mod worker;
 use crate::{premier::SyncError, valorant::Map};
+pub use api::router;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -46,4 +48,9 @@ pub trait Provider: Sync {
         id: Uuid,
         team: Option<Uuid>,
     ) -> impl Future<Output = Result<Game, SyncError>> + Send;
+    fn resolve(
+        &self,
+        name: &str,
+        tag: &str,
+    ) -> impl Future<Output = Result<Uuid, SyncError>> + Send;
 }

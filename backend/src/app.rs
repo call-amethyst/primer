@@ -49,6 +49,7 @@ pub fn build_app(pool: PgPool) -> Router {
         .merge(crate::matches::router())
         .merge(ranking::get_router())
         .merge(crate::comments::router())
+        .merge(crate::history::router())
         .routes(routes!(hello));
 
     let app = OpenApiRouter::with_openapi(ApiDoc::openapi())

@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH jobs AS (SELECT DISTINCT j.riot_id FROM history_jobs j WHERE j.match_id IS NULL OR NOT EXISTS(SELECT FROM observed_games g WHERE g.riot_id=j.riot_id))\n        SELECT count(match_id) AS \"premier!\",count(*)-count(match_id) AS \"competitive!\",\n        (SELECT count(*) FROM game_rounds) AS \"rounds!\",(SELECT count(*) FROM jobs) AS \"pending!\",\n        (SELECT count(*) FROM jobs JOIN history_retries USING(riot_id) WHERE retry_at>now()) AS \"retrying!\",\n        (SELECT problem FROM jobs JOIN history_retries USING(riot_id) ORDER BY retry_at DESC LIMIT 1) AS \"problem?\"\n        FROM observed_games",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "premier!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "competitive!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "rounds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "pending!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "retrying!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "problem?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bfc47766e6658dc65545b65341b5827456b4d7e0e85a5a832bb82ffcf25a61ec"
+}
