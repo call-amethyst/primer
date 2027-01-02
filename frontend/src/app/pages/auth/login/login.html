@@ -1,48 +1,25 @@
 <div class="login-intro">
-  <span class="login-intro__eyebrow">Prime Sharks</span>
-  <h1>{{ register() ? 'Werde Teil des Teams' : 'Schön, dass du da bist' }}</h1>
-  <p>{{ register() ? 'Erstelle deinen Zugang.' : 'Melde dich bei deinem Team an.' }}</p>
+  <img src="images/prime_sharks_logo.png" width="104" alt="" style="margin:auto">
+  <h1>{{ register() ? 'Werde Teil des Teams' : 'Willkommen zurück' }}</h1>
+  <p>Prime Sharks · #PRME</p>
 </div>
 <app-card [title]="register() ? 'Konto erstellen' : 'Anmelden'">
-  @if (register()) {
-    <form class="auth-form">
-      <div class="flex flex-col">
-        <input type="text" placeholder="Username" [formField]="registerForm.username" />
-        @if (registerForm.username().touched() && registerForm.username().invalid()) {
-          @for (error of registerForm.username().errors(); track error.kind) {
-            <span class="input-error-text">{{ error.message }}</span>
-          }
-        }
-      </div>
-      <input type="password" placeholder="Password" [formField]="registerForm.password" />
-      @if (registerForm.password().touched() && registerForm.password().invalid()) {
-        @for (error of registerForm.password().errors(); track error.kind) {
-          <span class="input-error-text">{{ error.message }}</span>
-        }
+  <form class="auth-form" ngNativeValidate (ngSubmit)="submit()" (input)="error.set('')">
+    <fieldset class="hub-stack" [disabled]="busy()">
+      @if (register()) {
+        <label>Einladung<input type="password" name="invitation" autocomplete="off" [(ngModel)]="invitation" required></label>
+        <label>Anzeigename<input name="name" autocomplete="nickname" [(ngModel)]="name" required></label>
       }
-      <input
-        type="password"
-        placeholder="Confirm Password"
-        [formField]="registerForm.confirmPassword"
-      />
-      @if (registerForm.confirmPassword().touched() && registerForm.confirmPassword().invalid()) {
-        @for (error of registerForm.confirmPassword().errors(); track error.kind) {
-          <span class="input-error-text">{{ error.message }}</span>
-        }
+      <label>Riot-ID<input name="riot" autocomplete="username" [(ngModel)]="riot" placeholder="Shark#PRME" required></label>
+      <label>Primer-Passwort<input type="password" name="password" [(ngModel)]="password" required
+        [autocomplete]="register() ? 'new-password' : 'current-password'" aria-describedby="login-error"></label>
+      @if (register()) {
+        <label>Passwort wiederholen<input type="password" name="confirmation" autocomplete="new-password" [(ngModel)]="confirmation" required aria-describedby="login-error"></label>
       }
-      <button type="submit">Registrieren</button>
-    </form>
-  } @else {
-    <form class="auth-form">
-      <input type="text" autocomplete="username" placeholder="Username" />
-      <input type="password" placeholder="Password" />
-      <button type="submit">Anmelden</button>
-    </form>
-  }
-  <a class="auth-switch"
-    routerLink="/login"
-    [queryParams]="!register() ? { register: true } : null"
-    queryParamsHandling="replace"
-    >{{ register() ? 'Schon registriert? Anmelden' : 'Noch kein Konto? Registrieren' }}</a
-  >
+      @if (created()) { <p>Konto erstellt. Du kannst dich jetzt anmelden.</p> }
+      <div id="login-error" role="alert" class="hub-error">{{ error() }}</div>
+      <button>{{ busy() ? 'Einen Moment …' : register() ? 'Registrieren' : 'Anmelden' }}</button>
+      <button type="button" class="hub-quiet" (click)="switchMode()">{{ register() ? 'Zur Anmeldung' : 'Einladung einlösen' }}</button>
+    </fieldset>
+  </form>
 </app-card>

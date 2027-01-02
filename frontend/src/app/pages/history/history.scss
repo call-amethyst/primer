@@ -1,0 +1,6 @@
+:host { display: block; max-width: 72rem; margin: auto; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap: .75rem; }
+.metrics > *, article { padding: 1rem; border: 1px solid color-mix(in srgb,currentColor 22%,transparent); border-radius: 1rem; }
+.metrics b { display: block; font-size: 1.8rem; }
+.hub-row { justify-content: space-between; overflow-wrap: anywhere; }
+input:not([type=checkbox]) { width: 100%; }
