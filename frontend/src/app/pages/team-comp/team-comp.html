@@ -286,13 +286,13 @@
               </div>
               <details>
                 <summary>Duos auf {{ map }} · +{{ row.bonus }} Bonuspunkte</summary>
-                <p class="hub-muted">Jedes der zehn Paare startet mit vier neutralen Spielen. Ohne Daten liegt der Wert bei 50. Die Bilanz zählt nur verknüpfte Spieler mit genau diesen Agenten.</p>
+                <p class="hub-muted">Gemeinsame Picks zählen auch bei Niederlagen. Zwei Ranked-Spiele zählen wie ein Teamspiel. Die Bilanz gilt nur für Teamspiele.</p>
                 @for (pair of row.evidence; track $index) {
                   <div class="hub-row">
                     <strong>{{ api.name(pair.first_user) }} · {{ pair.first }} + {{ api.name(pair.second_user) }} · {{ pair.second }}</strong>
                     @if (pair.bonus) { <strong>+{{ pair.bonus }}</strong> }
                     @if (pair.record; as r) {
-                      Spiele {{ r.games }} · Siege {{ r.wins }} · Niederlagen {{ r.losses }} · Remis {{ r.games-r.wins-r.losses }}
+                      Ranked {{ r.ranked ?? 0 }} · Teamspiele {{ r.games }} · Siege {{ r.wins }} · Niederlagen {{ r.losses }} · Remis {{ r.games-r.wins-r.losses }}
                     }
                   </div>
                 } @empty { <p>Keine gemeinsamen Spiele oder bevorzugten Duos.</p> }

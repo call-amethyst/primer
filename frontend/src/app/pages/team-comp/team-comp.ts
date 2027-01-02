@@ -9,7 +9,7 @@ import { Artwork, artKey } from '../../artwork';
 interface Rule { skill: string; minimum: number; target: number; specialist: number; priority: number }
 interface Limit { role: string; min: number; max: number }
 interface Duo { first_user: string; second_user: string; first: string; second: string; bonus: number }
-interface Evidence extends Duo { record: {games: number; wins: number; losses: number} }
+interface Evidence extends Duo { record: {ranked?: number; games: number; wins: number; losses: number} }
 interface Strategy { excluded: string[]; auto_tune: boolean; roles: Limit[]; duos: Duo[]; rules: Rule[]; weights: Record<string, number> }
 interface Rating { agent: string; skill: string; baseline: number; value: number; samples: number }
 interface Profile { tactical_roles?: Record<string,string>; unavailable: string[]; agent_roles: Record<string,string>; ratings: Rating[]; defaults: Strategy; presets: {name: string; strategy: Strategy}[] }
