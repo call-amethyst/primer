@@ -140,8 +140,8 @@ impl Strategy {
                 comfort: 15,
                 coverage: 50,
                 experience: 10,
-                familiarity: 5,
-                performance: 20,
+                familiarity: 25,
+                performance: 0,
             },
         }
     }

@@ -295,6 +295,7 @@ fn roles_and_duos() {
     pairs.insert(
         ((jett, Agent::Jett), (last.user_id, Agent::Waylay)),
         Record {
+            ranked: 0,
             games: 6,
             wins: 6,
             losses: 0,
@@ -303,11 +304,13 @@ fn roles_and_duos() {
     pairs.insert(
         ((last.user_id, Agent::Reyna), (jett, Agent::Jett)),
         Record {
+            ranked: 0,
             games: 6,
             wins: 0,
             losses: 6,
         },
     );
+    req.strategy.weights.performance = 20;
     assert!(
         top(&req, &pairs)
             .picks
@@ -623,4 +626,102 @@ fn round_evidence_is_bounded_by_experience_and_cannot_override_locks() {
     let manual = run(&req);
     assert_eq!(manual.experience, 50);
     assert!(manual.picks.iter().all(|c| c.history_delta == 0));
+}
+
+#[test]
+fn shared_practice_rewards_exact_assignments_even_after_five_games() {
+    use super::tactics::{Record, assess};
+    let (_, mut picks) = fixture();
+    let mut history = solver::Pairs::new();
+    let mut two = picks.iter();
+    let first = *two.next().expect("first");
+    let second = *two.next().expect("second");
+    let key = ((second.user_id, second.agent), (first.user_id, first.agent));
+    let mut score = |games, ranked, losses| {
+        history.insert(
+            key,
+            Record {
+                games,
+                ranked,
+                losses,
+                wins: 0,
+            },
+        );
+        assess(&picks, &history, &[]).familiarity
+    };
+    assert_eq!(score(5, 0, 5), score(0, 10, 0));
+    assert!(score(0, 20, 0) > score(0, 5, 0));
+    assert_eq!(score(0, 0, 0), 0);
+    assert_eq!(score(0, 10, 0), 5);
+    for pick in &mut picks {
+        if pick.user_id == first.user_id {
+            pick.agent = second.agent;
+        } else if pick.user_id == second.user_id {
+            pick.agent = first.agent;
+        }
+    }
+    assert_eq!(assess(&picks, &history, &[]).familiarity, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn ranked_pairs_must_share_a_side(pool: sqlx::PgPool) -> Result<(), crate::error::Error> {
+    use crate::history::{Game, Player};
+    let id = sqlx::query_scalar!(
+        "INSERT INTO users(name,riot_name,password_hash,roles,enabled)
+         VALUES('Coach','Coach','test',ARRAY['coach'],true) RETURNING id"
+    )
+    .fetch_one(&pool)
+    .await?;
+    let teammate = sqlx::query_scalar!(
+        "INSERT INTO users(name,riot_name,password_hash,roles,enabled)
+         VALUES('Mate','Mate','test',ARRAY['player'],true) RETURNING id"
+    )
+    .fetch_one(&pool)
+    .await?;
+    let other = Uuid::new_v4();
+    sqlx::query!("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled) VALUES($1,'A','AAA#tag','fixture',ARRAY['player'],true)",other).execute(&pool).await?;
+    let mut players = Vec::new();
+    for (user, agent, red) in [
+        (id, "JETT", true),
+        (teammate, "WAYLAY", true),
+        (other, "OMEN", false),
+    ] {
+        let account = Uuid::new_v4();
+        sqlx::query!(
+            "INSERT INTO premier_links(user_id,puuid) VALUES($1,$2)",
+            user,
+            account
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!("INSERT INTO history_sources(user_id) VALUES($1)", user)
+            .execute(&pool)
+            .await?;
+        players.push(Player {
+            agent: agent.into(),
+            red,
+            account,
+        });
+    }
+    let mut tx = pool.begin().await?;
+    crate::history::insert(
+        &mut tx,
+        Uuid::new_v4(),
+        None,
+        Game {
+            map: Map::Bind,
+            started: chrono::Utc::now(),
+            red_ours: None,
+            players,
+            rounds: Vec::new(),
+        },
+    )
+    .await
+    .expect("fixture");
+    tx.commit().await?;
+    let pairs = repository::pairs(&pool, Map::Bind).await?;
+    assert_eq!(pairs.len(), 1);
+    assert!(pairs.values().all(|r| r.ranked == 1 && r.games == 0));
+    assert!(repository::pairs(&pool, Map::Haven).await?.is_empty());
+    Ok(())
 }

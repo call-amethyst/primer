@@ -97,12 +97,25 @@ pub fn fits(picks: &[Choice], limits: &[Limit]) -> bool {
 
 #[derive(Clone, Copy, Default, Serialize, ToSchema)]
 pub struct Record {
+    pub ranked: u32,
     pub games: u32,
     pub wins: u32,
     pub losses: u32,
 }
 
 impl Record {
+    // Half saturation at five team games or ten ranked games, regardless of outcome.
+    fn familiarity(self) -> u32 {
+        let units = u64::from(self.games)
+            .saturating_mul(2)
+            .saturating_add(u64::from(self.ranked));
+        units
+            .saturating_mul(1000)
+            .checked_div(units.saturating_add(10))
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or_default()
+    }
+
     // Four neutral games as a prior. Draws count half.
     fn performance(self) -> u32 {
         let draws = self
@@ -163,9 +176,9 @@ pub fn assess(picks: &[Choice], pairs: &Pairs, duos: &[Duo]) -> Assessment {
                 })
                 .map_or(0, |d| d.bonus);
             result.bonus = result.bonus.saturating_add(u32::from(bonus)).min(10);
-            result.familiarity = result.familiarity.saturating_add(record.games.min(5));
+            result.familiarity = result.familiarity.saturating_add(record.familiarity());
             points = points.saturating_add(record.performance());
-            if bonus > 0 || record.games > 0 {
+            if bonus > 0 || record.games > 0 || record.ranked > 0 {
                 result.evidence.push(Evidence {
                     first_user: pick.user_id,
                     second_user: other.user_id,
@@ -177,7 +190,7 @@ pub fn assess(picks: &[Choice], pairs: &Pairs, duos: &[Duo]) -> Assessment {
             }
         }
     }
-    result.familiarity = result.familiarity.saturating_add(50);
+    result.familiarity /= 100;
     // Each complete lineup contains ten unordered pairs.
     result.performance = points / 10;
     result

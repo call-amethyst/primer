@@ -93,19 +93,45 @@ pub async fn pairs(pool: &PgPool, map: Map) -> Result<Pairs, Error> {
     )
     .fetch_all(pool)
     .await?;
-    Ok(rows
+    let mut pairs: Pairs = rows
         .into_iter()
         .map(|r| {
             (
                 ((r.one, r.first), (r.two, r.second)),
                 Record {
+                    ranked: 0,
                     games: u32::try_from(r.games).unwrap_or_default(),
                     wins: u32::try_from(r.wins).unwrap_or_default(),
                     losses: u32::try_from(r.losses).unwrap_or_default(),
                 },
             )
         })
-        .collect())
+        .collect();
+
+    let shared = sqlx::query!(
+        r#"WITH picks AS (
+    SELECT p.game_id, p.user_id, p.red, a.agent
+    FROM observed_picks p
+    JOIN observed_games g ON g.riot_id=p.game_id
+    JOIN users u ON u.id=p.user_id AND u.enabled
+    JOIN unnest(enum_range(NULL::agent)) a(agent)
+        ON replace(a.agent::text,'_','')=p.agent
+    WHERE g.match_id IS NULL AND g.map=$1 AND g.played_at<=now()
+)
+SELECT a.user_id AS "one!", b.user_id AS "two!",
+       a.agent AS "first!: Agent", b.agent AS "second!: Agent",
+       count(*) AS "games!"
+FROM picks a JOIN picks b ON a.game_id=b.game_id AND a.red=b.red AND a.agent<b.agent
+GROUP BY a.user_id,b.user_id,a.agent,b.agent"#,
+        map
+    )
+    .fetch_all(pool)
+    .await?;
+    for row in shared {
+        let key = ((row.one, row.first), (row.two, row.second));
+        pairs.entry(key).or_default().ranked = u32::try_from(row.games).unwrap_or_default();
+    }
+    Ok(pairs)
 }
 
 pub async fn games(pool: &PgPool, map: Map) -> Result<Vec<super::tuning::Game>, Error> {
