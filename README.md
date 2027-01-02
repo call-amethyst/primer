@@ -242,10 +242,12 @@ The Rust solver uses dynamic programming over agent sets and assignments that af
 | Comfort | 15 | Average player ranking score |
 | Coverage | 50 | Priority-weighted share of each capability target met |
 | Experience | 10 | Linked player picks, doubled on this map and doubled again within the last 90 days, with diminishing returns |
-| Familiarity | 5 | How often these exact linked players picked these respective agents on this map, capped at five games per pair |
-| Pair outcomes | 20 | Average of ten pair scores from our completed, unarchived matches on this map |
+| Familiarity | 25 | Shared practice on the selected map with these exact player–agent assignments |
+| Pair outcomes | 0 | Average of ten pair scores from our completed, unarchived matches on this map |
 
 Comfort uses a quadratic curve before averaging the five picks. MAIN scores 100, GOOD 56, AVERAGE 25, unrated 14, BAD 6 and NOT_PLAYED 0. With other factors equal, a main plus an average pick beats two good picks (125 vs 112), but a main plus a bad pick does not (106 vs 112). Eligibility, explicit locks and the strategy’s comfort weight still apply.
+
+Shared practice counts a team match twice and a same-side competitive game once, regardless of outcome. Each pair earns a fraction `units / (units + 10)`, averaged across the ten pairs. Five team matches or ten ranked games earn half credit for that pair. The curve keeps rewarding additional games with diminishing returns. Opponents and unlinked accounts do not count. Use **Map-Standard** to opt into these experimental defaults. Saved strategies retain their weights.
 
 Historical pair scores distinguish who played each agent, even when a manual bonus allows swaps. Both players need linked accounts on the scoreboard. Each pair starts at 50 with four neutral games. Its score is 100 × (wins + half the draws + 2) / (games + 4), rounded down. One win yields 60. A pair with no matches stays at 50. Expand **Duos** on a result for the actual records and bonuses. Shared results reflect the entire lineup and opposition, so they cannot establish that a duo caused a win.
 
