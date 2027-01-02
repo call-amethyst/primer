@@ -105,11 +105,7 @@ const fn retry_minutes(error: &SyncError) -> Option<i32> {
     }
 }
 
-async fn drain(
-    pool: &PgPool,
-    provider: &impl Provider,
-    polled: bool,
-) -> Result<bool, SyncError> {
+async fn drain(pool: &PgPool, provider: &impl Provider, polled: bool) -> Result<bool, SyncError> {
     let job = sqlx::query!(
         r#"SELECT j.riot_id AS "id!",j.match_id AS "match_id?",j.team AS "team?"
         FROM history_jobs j LEFT JOIN history_retries r USING(riot_id)
@@ -309,6 +305,7 @@ mod tests {
     struct Fake {
         id: Uuid,
         second: Uuid,
+        summaries: Option<usize>,
         fail_discovery: bool,
         account: Uuid,
         calls: AtomicUsize,
@@ -319,9 +316,22 @@ mod tests {
         reason = "In-memory provider implements the same asynchronous interface as HTTP"
     )]
     impl Provider for Fake {
-        async fn batch(&self, _: Uuid, _: usize) -> Result<super::super::Batch, SyncError> {
+        async fn batch(&self, _: Uuid, start: usize) -> Result<super::super::Batch, SyncError> {
             if self.fail_discovery {
                 return Err(SyncError::Http(404));
+            }
+            if let Some(total) = self.summaries {
+                let ids = (1_u128..)
+                    .take(total)
+                    .skip(start)
+                    .take(10)
+                    .map(Uuid::from_u128)
+                    .collect::<Vec<_>>();
+                return Ok(super::super::Batch {
+                    count: ids.len(),
+                    ids,
+                    games: vec![],
+                });
             }
             let game = self.game(self.id, None).await?;
             let another = self.game(self.id, None).await?;
@@ -381,6 +391,7 @@ mod tests {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
             second: Uuid::new_v4(),
+            summaries: None,
             fail_discovery: false,
             calls: AtomicUsize::new(0),
         };
@@ -430,6 +441,7 @@ mod tests {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
             second: Uuid::new_v4(),
+            summaries: None,
             fail_discovery: false,
             calls: AtomicUsize::new(0),
         };
@@ -481,6 +493,7 @@ mod tests {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
             second: Uuid::new_v4(),
+            summaries: None,
             fail_discovery: false,
             calls: AtomicUsize::new(0),
         };
@@ -528,6 +541,7 @@ mod tests {
             id: Uuid::new_v4(),
             account: Uuid::new_v4(),
             second: Uuid::new_v4(),
+            summaries: None,
             fail_discovery: false,
             calls: AtomicUsize::new(0),
         };
@@ -554,6 +568,51 @@ mod tests {
         .fetch_one(&pool)
         .await?;
         assert_eq!(row.games, Some(2));
+        Ok(())
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn backfill_passes_250_known_ids(pool: PgPool) -> Result<(), SyncError> {
+        let provider = Fake {
+            id: Uuid::new_v4(),
+            account: Uuid::new_v4(),
+            second: Uuid::new_v4(),
+            summaries: Some(617),
+            fail_discovery: false,
+            calls: AtomicUsize::new(0),
+        };
+        let user = Uuid::new_v4();
+        sqlx::query!("INSERT INTO users(id,name,riot_name,password_hash,roles,enabled) VALUES($1,'A','AAA#tag','fixture',ARRAY['player'],true)",user).execute(&pool).await?;
+        sqlx::query!(
+            "INSERT INTO premier_links(user_id,puuid) VALUES($1,$2)",
+            user,
+            provider.account
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!("INSERT INTO history_sources(user_id) VALUES($1)", user)
+            .execute(&pool)
+            .await?;
+        let ids = (1..=250).map(Uuid::from_u128).collect::<Vec<_>>();
+        sqlx::query!("INSERT INTO history_queue(riot_id,user_id)
+                    SELECT x.id,s.user_id FROM unnest($1::uuid[]) x(id) CROSS JOIN history_sources s WHERE s.user_id=$2
+                    AND NOT EXISTS(SELECT FROM observed_picks WHERE game_id=x.id AND user_id=$2)
+                    ON CONFLICT DO NOTHING",&ids,user).execute(&pool).await?;
+        for start in (0..=610).step_by(10) {
+            let cursor = sqlx::query!(
+                "UPDATE history_sources SET bulk_at=now() RETURNING bulk_offset,bulk_complete"
+            )
+            .fetch_one(&pool)
+            .await?;
+            assert_eq!(cursor.bulk_offset, start);
+            assert!(!cursor.bulk_complete);
+            assert!(bulk(&pool, &provider).await?);
+        }
+        assert!(!bulk(&pool, &provider).await?);
+        let row = sqlx::query!("SELECT count(*) AS jobs FROM history_queue")
+            .fetch_one(&pool)
+            .await?;
+        assert_eq!(row.jobs, Some(617));
         Ok(())
     }
 }

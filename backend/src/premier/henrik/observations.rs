@@ -19,8 +19,7 @@ struct Report {
 }
 
 fn is_competitive(data: &Value) -> bool {
-    data
-        .pointer("/metadata/queue/id")
+    data.pointer("/metadata/queue/id")
         .and_then(Value::as_str)
         .is_some_and(|s| s.eq_ignore_ascii_case("competitive"))
 }
