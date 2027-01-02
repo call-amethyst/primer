@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE history_sources SET bulk_at=now() RETURNING bulk_offset,bulk_complete",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bulk_offset",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "bulk_offset"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bulk_complete",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "history_sources",
+            "name": "bulk_complete"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "10a0ff96fac3c6b27f5e1112003eb09e3829c41d902f563888dfb401a43bc6c8"
+}

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS jobs FROM history_queue",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "jobs",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "968e4dd80c6ddad167145933b0d50bcb94aa30fee827d38a0f070d7ee3bb28f9"
+}

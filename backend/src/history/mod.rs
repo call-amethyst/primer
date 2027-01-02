@@ -39,6 +39,7 @@ pub struct Elimination {
 }
 pub struct Batch {
     pub count: usize,
+    pub ids: Vec<Uuid>,
     pub games: Vec<(Uuid, Game)>,
 }
 

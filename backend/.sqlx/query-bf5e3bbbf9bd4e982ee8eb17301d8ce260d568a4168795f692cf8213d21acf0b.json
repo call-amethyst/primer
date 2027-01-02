@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id AS user_id,(l.user_id IS NOT NULL) AS \"linked!\",(s.user_id IS NOT NULL) AS \"active!\",\n        (SELECT count(*) FROM history_queue q WHERE q.user_id=u.id) AS \"pending!\",\n        (SELECT count(*) FROM observed_picks p WHERE p.user_id=u.id) AS \"games!\",s.last_poll AS \"last_poll?\",s.problem AS \"problem?\",\n        (SELECT min(g.played_at) FROM observed_games g JOIN observed_picks p ON p.game_id=g.riot_id\n         WHERE p.user_id=u.id AND g.match_id IS NULL) AS \"oldest_played_at?\",s.archive_page AS \"archive_page?\"\n        FROM users u LEFT JOIN premier_links l ON l.user_id=u.id LEFT JOIN history_sources s ON s.user_id=u.id\n        WHERE (u.enabled OR s.user_id IS NOT NULL) AND ($1 OR u.id=$2) ORDER BY u.name",
+  "query": "SELECT u.id AS user_id,(l.user_id IS NOT NULL) AS \"linked!\",(s.user_id IS NOT NULL) AS \"active!\",\n        (SELECT count(*) FROM history_queue q WHERE q.user_id=u.id) AS \"pending!\",\n        (SELECT count(*) FROM observed_picks p WHERE p.user_id=u.id) AS \"games!\",s.last_poll AS \"last_poll?\",coalesce(s.problem,s.bulk_problem) AS \"problem?\",\n        (SELECT min(g.played_at) FROM observed_games g JOIN observed_picks p ON p.game_id=g.riot_id\n         WHERE p.user_id=u.id AND g.match_id IS NULL) AS \"oldest_played_at?\",s.archive_page AS \"archive_page?\",\n        CASE WHEN NOT s.bulk_complete OR s.bulk_offset>0 THEN s.bulk_offset END AS \"bulk_offset?\",\n        (SELECT count(*) FROM history_queue q JOIN history_retries r USING(riot_id)\n         WHERE q.user_id=u.id AND r.retry_at>now()) AS \"retrying!\"\n        FROM users u LEFT JOIN premier_links l ON l.user_id=u.id LEFT JOIN history_sources s ON s.user_id=u.id\n        WHERE (u.enabled OR s.user_id IS NOT NULL) AND ($1 OR u.id=$2) ORDER BY u.name",
   "describe": {
     "columns": [
       {
@@ -53,12 +53,7 @@
         "ordinal": 6,
         "name": "problem?",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "history_sources",
-            "name": "problem"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 7,
@@ -76,6 +71,18 @@
             "name": "archive_page"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "bulk_offset?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "retrying!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -91,10 +98,12 @@
       null,
       null,
       true,
+      null,
+      null,
       true,
       null,
-      true
+      null
     ]
   },
-  "hash": "11acb1e46b282ae6b4270fd1131acc78aa86301ea8a50b81b0d8b9233e24f6d0"
+  "hash": "bf5e3bbbf9bd4e982ee8eb17301d8ce260d568a4168795f692cf8213d21acf0b"
 }
